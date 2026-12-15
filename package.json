@@ -7,6 +7,8 @@
     "dev": "tsx server.ts",
     "build": "vite build",
     "start": "tsx server.ts",
+    "db:push": "drizzle-kit push --config=src/db/drizzle.config.ts --force",
+    "start:render": "npm run db:push && tsx server.ts",
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit"

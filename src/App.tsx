@@ -207,28 +207,32 @@ export default function App() {
     }
   }, []);
 
-  const refreshAuthMe = useCallback(async () => {
+  const refreshAuthMe = useCallback(async (): Promise<boolean> => {
     if (!isOnline) {
       setAuthState((prev) => ({ ...prev, loading: false }));
-      return;
+      return false;
     }
     try {
       const res = await apiFetch('/api/me');
       if (res.ok) {
         const data = await res.json();
+        const isAuthed = Boolean(data.authenticated);
         setAuthState({
           loading: false,
-          authenticated: Boolean(data.authenticated),
+          authenticated: isAuthed,
           user: data.user ?? null,
           isSuperAdmin: Boolean(data.isSuperAdmin),
           emailVerified: Boolean(data.emailVerified),
           claimableGuestSessionsCount: Number(data.claimableGuestSessionsCount ?? 0),
         });
+        return isAuthed;
       } else {
         setAuthState((prev) => ({ ...prev, loading: false, authenticated: false, user: null, isSuperAdmin: false }));
+        return false;
       }
     } catch {
       setAuthState((prev) => ({ ...prev, loading: false }));
+      return false;
     }
   }, [isOnline]);
 
@@ -440,11 +444,28 @@ export default function App() {
   const handleSignIn = useCallback(async () => {
     try {
       await signInWithGoogle();
-      await refreshAuthMe();
-      notify('Signed in with Google!', 'success');
+      const synced = await refreshAuthMe();
+      if (synced) {
+        notify('Signed in with Google!', 'success');
+      } else {
+        notify(
+          'Google authenticated, but the server could not save your session. Check that your PostgreSQL database is connected.',
+          'error'
+        );
+      }
     } catch (error) {
-      const msg = error instanceof Error ? error.message : 'Google Sign-In cancelled.';
-      if (!msg.includes('popup-closed-by-user')) {
+      const msg = error instanceof Error ? error.message : String(error ?? '');
+      if (msg.includes('popup-closed-by-user')) {
+        return;
+      }
+      if (msg.includes('unauthorized-domain')) {
+        notify(
+          'This domain is not authorized for Google Sign-In yet. Add it in Firebase Console → Authentication → Settings → Authorized domains.',
+          'error'
+        );
+      } else if (msg.includes('popup-blocked')) {
+        notify('Sign-in popup was blocked by your browser. Please allow popups and try again.', 'error');
+      } else {
         notify('Could not complete Google Sign-In. Please allow popups and try again.', 'error');
       }
     }
@@ -727,7 +748,9 @@ export default function App() {
             onToggleTheme={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
             onSignIn={handleSignIn}
             onSignOut={handleSignOut}
-            onRefreshAuth={refreshAuthMe}
+            onRefreshAuth={async () => {
+              await refreshAuthMe();
+            }}
             onDownloadOfflineAll={handleDownloadOfflineAll}
             onInstallPWA={pwa.install}
             onNavigate={navigateTo}

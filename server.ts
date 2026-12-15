@@ -4,6 +4,7 @@ import express from 'express';
 import dotenv from 'dotenv';
 import { createApiRouter } from './src/server/routes.ts';
 import { realTimeHub } from './src/server/gameHub.ts';
+import { ensureSeeded } from './src/server/seed.ts';
 
 dotenv.config();
 
@@ -79,6 +80,13 @@ async function startServer() {
 
   server.listen(PORT, '0.0.0.0', () => {
     console.log(`CSC 103 Study server running on http://0.0.0.0:${PORT}`);
+    ensureSeeded()
+      .then(() => {
+        console.log('CSC 103 official curriculum database is ready.');
+      })
+      .catch((err) => {
+        console.error('Automatic database seed failed (check DATABASE_URL and schema push):', err);
+      });
   });
 }
 

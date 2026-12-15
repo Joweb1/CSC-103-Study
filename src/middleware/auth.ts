@@ -88,8 +88,8 @@ export async function optionalAuth(
     const dbUser = await syncFirebaseUser(decoded);
     req.dbUser = dbUser;
     req.isSuperAdmin = dbUser.role === 'super_admin' && isConfiguredSuperAdminEmail(dbUser.email);
-  } catch {
-    // Optional auth ignores invalid/expired tokens and treats caller as guest
+  } catch (error) {
+    console.error('optionalAuth verification or DB user sync failed:', error);
   }
   next();
 }
