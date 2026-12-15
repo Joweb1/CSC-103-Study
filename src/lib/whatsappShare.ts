@@ -6,7 +6,7 @@ export function buildWhatsAppShareUrl(message: string): string {
   return `https://api.whatsapp.com/send?text=${encodeURIComponent(message)}`;
 }
 
-const PUBLIC_SHARED_URL = 'https://ais-pre-bfsnx6bkx4yzpmbcyu7mzm-103182010158.europe-west1.run.app';
+const PUBLIC_SHARED_URL = 'https://csc-103-study.onrender.com';
 
 /**
  * Returns the canonical public shareable origin for links shared externally.

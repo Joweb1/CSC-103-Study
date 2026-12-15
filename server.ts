@@ -1,12 +1,41 @@
+import { execFile } from 'node:child_process';
 import http from 'node:http';
 import path from 'node:path';
+import { promisify } from 'node:util';
 import express from 'express';
 import dotenv from 'dotenv';
+import { sql } from 'drizzle-orm';
+import { db } from './src/db/index.ts';
 import { createApiRouter } from './src/server/routes.ts';
 import { realTimeHub } from './src/server/gameHub.ts';
 import { ensureSeeded } from './src/server/seed.ts';
 
 dotenv.config();
+
+const execFileAsync = promisify(execFile);
+
+async function ensureSchemaAndSeed() {
+  const check = await db.execute(sql`SELECT to_regclass('public.courses') AS tbl`);
+  const firstRow = (check as unknown as { rows?: Array<{ tbl?: string | null }> })?.rows?.[0];
+  if (!firstRow?.tbl) {
+    console.log('Database tables not found — running drizzle-kit push automatically...');
+    const bin = path.resolve(
+      process.cwd(),
+      'node_modules',
+      '.bin',
+      process.platform === 'win32' ? 'drizzle-kit.cmd' : 'drizzle-kit'
+    );
+    const { stdout, stderr } = await execFileAsync(bin, [
+      'push',
+      '--config=src/db/drizzle.config.ts',
+      '--force',
+    ]);
+    if (stdout) console.log(stdout.trim());
+    if (stderr) console.error(stderr.trim());
+  }
+  await ensureSeeded();
+  console.log('CSC 103 official curriculum database is ready.');
+}
 
 async function startServer() {
   const app = express();
@@ -80,13 +109,9 @@ async function startServer() {
 
   server.listen(PORT, '0.0.0.0', () => {
     console.log(`CSC 103 Study server running on http://0.0.0.0:${PORT}`);
-    ensureSeeded()
-      .then(() => {
-        console.log('CSC 103 official curriculum database is ready.');
-      })
-      .catch((err) => {
-        console.error('Automatic database seed failed (check DATABASE_URL and schema push):', err);
-      });
+    ensureSchemaAndSeed().catch((err) => {
+      console.error('Automatic database schema push / seed failed (check DATABASE_URL):', err);
+    });
   });
 }
 
