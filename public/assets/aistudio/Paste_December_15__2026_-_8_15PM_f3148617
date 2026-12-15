@@ -1,0 +1,1186 @@
+MASTER BUILD PROMPT — CSC 103 STUDY
+
+1. PROJECT OVERVIEW
+
+Build a production-ready, mobile-first Progressive Web Application (PWA) called CSC 103 Study.
+
+This is an academic study and exam-preparation platform for students studying CSC 103. Its primary purpose is to help students test their understanding of their course materials through:
+
+1. A physical, turn-based multiplayer flashcard game.
+2. Individual and group Computer-Based Tests (CBT).
+3. Personal flashcard collections and revision.
+4. An AI-powered question-generation and course knowledge system.
+5. Leaderboards, achievements, awards and student profiles.
+
+The multiplayer flashcard game is the central feature of this product. Prioritize making this experience reliable, intuitive, enjoyable and fully functional.
+
+This is not a conventional online multiplayer game where players type answers or wait for chat responses. Students are physically together, each holding a phone. They ask and answer questions verbally while the application controls the questions, turns and scores.
+
+The first release must focus on CSC 103. However, design the underlying architecture so additional courses can be introduced later without rebuilding the platform.
+
+Important: Do not build a static prototype or a collection of disconnected screens. Build a functional application with real data persistence, authentication, server-side game logic, AI integration, offline support and working administrative tools.
+
+---
+
+2. FIRST ACTION: INSPECT THE EXISTING PROJECT AND MATERIALS
+
+Before implementing anything:
+
+- Inspect the existing project structure, framework, dependencies, backend, database and environment configuration.
+- Reuse working components and existing infrastructure where sensible.
+- Do not unnecessarily replace functioning code or introduce duplicate systems.
+- Inspect all course materials uploaded or made available to this project.
+- Identify duplicate documents and avoid processing identical material repeatedly.
+- Use the uploaded Dribbble reference image as the primary visual design reference.
+- Inspect the existing course documents rather than inventing course content.
+
+The uploaded course materials are the authoritative academic source for this platform.
+
+Do not silently replace the lecturer's terminology with unrelated textbook explanations or general internet knowledge.
+
+If an extraction result is incomplete or a document contains diagrams, tables or images that cannot be interpreted reliably, flag it for administrative review.
+
+Do not claim that a document has been processed until the extraction has actually succeeded.
+
+---
+
+3. DESIGN IDENTITY AND USER EXPERIENCE
+
+Primary visual direction
+
+Use the uploaded Dribbble reference as the main design inspiration.
+
+The application should have a playful, polished, premium educational-product appearance.
+
+Visual characteristics:
+
+- Dark charcoal and near-black surfaces.
+- Purple as a prominent brand accent.
+- Bright orange, blue and yellow as secondary accents.
+- White and light-grey text with excellent contrast.
+- Rounded cards and containers.
+- Subtle stacked-card depth effects.
+- Carefully designed typography.
+- Attractive vector illustrations.
+- Small status labels and progress indicators.
+- Restrained shadows and smooth transitions.
+- Clean, uncluttered layouts.
+
+Support both dark and light themes.
+
+Dark mode should be the default visual direction, but users must be able to switch themes.
+
+Vector illustration system
+
+Create a consistent illustration system for:
+
+- The CSC 103 course identity.
+- Individual course topics.
+- Flashcard decks.
+- Empty states.
+- Game rooms.
+- Winner podiums.
+- Medals and awards.
+- CBT completion screens.
+- Achievements and milestones.
+
+Use custom SVG illustrations wherever appropriate.
+
+Illustrations should have a consistent visual language and recognizable style. Do not use unrelated stock illustrations across different screens.
+
+Generate and store reusable vector assets rather than generating new images whenever a page loads.
+
+Use CSS animations and lightweight vector animations for celebrations, card flips, transitions and game feedback.
+
+Do not over-animate ordinary navigation or make the interface slow.
+
+Mobile-first design
+
+The application must be designed primarily for Android phones.
+
+Requirements:
+
+- Responsive layouts.
+- Large touch targets.
+- No horizontal overflow.
+- No tiny text.
+- No complicated navigation.
+- Fast loading.
+- Minimal unnecessary screens.
+- Bottom navigation on mobile.
+- Desktop layouts that adapt naturally to larger screens.
+
+A student should understand how to join a game or start a CBT without needing instructions.
+
+Main navigation
+
+Use a simple navigation structure:
+
+1. Home
+2. Play
+3. Flashcards
+4. CBT
+5. Profile
+
+The administrative dashboard must be separate from normal student navigation.
+
+---
+
+4. AUTHENTICATION AND PARTICIPANT IDENTITY
+
+Use Google authentication for registered accounts.
+
+Registered users
+
+Registered users can:
+
+- Host multiplayer game rooms.
+- Host group CBT sessions.
+- Create personal flashcard collections.
+- Save their progress to their account.
+- Access their history across devices.
+- Maintain a permanent profile and awards collection.
+
+Only the designated super-admin account can access administrative privileges.
+
+Do not allow users to make themselves administrators.
+
+The super-admin email must be configurable through a secure server-side environment variable or equivalent protected configuration.
+
+Do not hardcode a guessed email address.
+
+Guest participation
+
+Students must be able to join a game or group CBT without creating an account.
+
+When joining, ask for:
+
+- Display name.
+- Email address.
+
+Email must be unique within the particular room or CBT session.
+
+If an email is already being used in that same session, explain that it is already registered there and ask the participant to use their existing identity.
+
+The same email may participate in different rooms and tests.
+
+Do not expose guest email addresses to other participants.
+
+Guest progress and later registration
+
+Guest participation must create a persistent participant identity.
+
+Store guest results, achievements and game history locally on the device and in the backend where appropriate.
+
+When a guest later creates an account, provide a secure way to claim eligible guest progress.
+
+Use verified email ownership or another secure claim mechanism. Never merge records merely because somebody types an email address that belongs to another person.
+
+Allow participants to retain:
+
+- Previous game results.
+- Their room positions.
+- Their medals and awards.
+- CBT scores.
+- Saved achievements.
+- Personal learning history.
+
+Do not make account registration compulsory for ordinary participation.
+
+---
+
+5. MAIN FEATURE: MULTIPLAYER FLASHCARD GAME
+
+This is the most important feature of the application.
+
+Build it as a synchronized, server-authoritative game.
+
+Room creation
+
+A signed-in user can create a game room.
+
+The host configures:
+
+- Room name.
+- Public or private visibility.
+- Topics or all available topics.
+- Question selection mode.
+- Optional number of questions.
+- Maximum participants.
+- Optional room access restrictions.
+
+Support private rooms with invitation links and room codes.
+
+Support public rooms that can be discovered and joined through the platform.
+
+The host can share a room invitation link through Android sharing options, WhatsApp or by copying the code.
+
+Participants join as guests or registered users.
+
+The room should show:
+
+- Room name.
+- Participant list.
+- Participant count.
+- Host identity.
+- Selected topics.
+- Game settings.
+- Ready status.
+
+The host controls when the game starts.
+
+Question selection modes
+
+Provide two clear modes.
+
+MODE A: FIXED QUESTION SET
+
+The host selects a question count:
+
+- 10 questions.
+- 20 questions.
+- 30 questions.
+- 50 questions.
+
+The system prepares the selected number of questions using the approved question bank first, then supplements it with newly generated questions where necessary.
+
+Avoid duplicate questions in the same game.
+
+The game should be able to finish when the selected question set is exhausted. The host can also end it earlier.
+
+MODE B: GENERATE AS WE GO
+
+This is an important feature.
+
+The game should not have a fixed question limit.
+
+Instead, continuously provide additional questions in batches of 10.
+
+When the available question supply becomes low, the backend should prepare the next batch automatically.
+
+The system should combine:
+
+1. Previously approved questions from the database.
+2. Previously generated and saved questions.
+3. Newly generated AI questions based on the course knowledge base.
+
+Do not generate every question from scratch.
+
+Use the existing question bank first and generate additional questions when necessary.
+
+For example:
+
+- First batch: 10 questions.
+- Next batch: another 10 questions.
+- Next batch: another 10 questions.
+
+Continue preparing questions while the game is running.
+
+The game must never unexpectedly stop simply because the initial question batch is exhausted.
+
+Generated questions must be saved to the question bank when they pass validation and be available for future games and CBT sessions.
+
+The host can end this mode whenever they want.
+
+Display a simple indicator showing how many questions are available or prepared.
+
+If AI generation is temporarily unavailable, continue using approved saved questions. Never interrupt an active game just because an AI provider is unavailable.
+
+Game rules
+
+Implement the following exact rules.
+
+1. The system determines the starting questioner.
+2. A question is selected and displayed to all participants.
+3. Only the active questioner can privately reveal the answer.
+4. The active questioner asks the next participant verbally.
+5. The participant answers aloud.
+6. The questioner judges the answer and taps either Correct or Wrong.
+
+When an answer is correct
+
+- Award one point to the participant who answered correctly.
+- That participant becomes the next questioner.
+- The current question ends.
+- A new question is selected.
+- All participant screens update to the new question.
+
+When an answer is wrong
+
+- Do not award a point.
+- Pass the same question to the next participant in the seating order.
+- The next participant gets one attempt.
+- The questioner remains the same.
+- Continue until someone answers correctly or all eligible participants have attempted the question.
+
+When nobody answers correctly
+
+- Award one point to the original questioner.
+- The original questioner remains the questioner.
+- Select a new question.
+- Continue the game.
+
+Additional game rules
+
+- Each participant gets only one attempt per question.
+- Never award more than one point for a question.
+- The same participant must not receive multiple attempts on the same question.
+- If a participant disconnects or leaves, the game should handle their removal without breaking the turn order.
+- Prevent two devices from submitting conflicting answers.
+- The server must validate all turn changes and score updates.
+- Use atomic updates or transactions where necessary.
+- Prevent repeated button presses from awarding duplicate points.
+
+Role-based game screens
+
+Active questioner's screen
+
+Display:
+
+- Current question.
+- Question number.
+- Current score.
+- Current participant being asked.
+- A card that can be flipped to reveal the answer privately.
+- Correct button.
+- Wrong button.
+- Optional short explanation after the question ends.
+
+The answer must only be accessible to the active questioner.
+
+Do not send the answer to other participants' clients and merely hide it visually.
+
+Other participants' screens
+
+Display:
+
+- The same current question.
+- Current questioner.
+- Current player being asked.
+- Current scores.
+- Turn status.
+
+Do not reveal the answer.
+
+When it becomes their turn, their screen should clearly indicate that they are being asked.
+
+Host controls
+
+The host should be able to:
+
+- Start the game.
+- Pause and resume.
+- End the game.
+- View participants.
+- Remove disruptive participants.
+- See scores.
+- Monitor game status.
+
+The host must not need to manually control every turn.
+
+The active questioner is responsible for judging answers.
+
+Game completion
+
+When the host ends the game or a fixed question set is exhausted, show an attractive results experience.
+
+Display:
+
+- Winner podium.
+- First, second and third positions.
+- Participant rankings.
+- Individual scores.
+- Number of questions answered correctly.
+- Number of unsuccessful attempts.
+- Awards earned.
+- Game duration.
+- Question statistics.
+
+Use attractive vector illustrations, medals, animations and celebratory effects.
+
+Do not show only the winner. Every participant should see their own performance and awards.
+
+Allow participants to save their results and share a result summary.
+
+---
+
+6. AWARDS, MEDALS AND PROFILE ACHIEVEMENTS
+
+Create an awards system that gives every participant a reason to feel recognized.
+
+Examples:
+
+- Champion: first place.
+- Silver Performer: second place.
+- Bronze Performer: third place.
+- Perfect Round: answered every attempted question correctly.
+- Comeback: recovered from a difficult start.
+- Knowledge Seeker: participated in multiple games.
+- Consistent Learner: completed multiple CBT sessions.
+- Topic Expert: demonstrated strong performance in a particular topic.
+
+Awards must be based on actual recorded performance, not randomly assigned.
+
+Store earned awards persistently.
+
+Guests should be able to see their awards and save them locally.
+
+Registered users should have a profile awards collection.
+
+When a guest later claims their account, eligible awards should be transferred securely.
+
+Do not make awards dependent on paid subscriptions.
+
+---
+
+7. CBT PRACTICE SYSTEM
+
+Build two CBT modes.
+
+Individual CBT
+
+A student can start a personal test without joining a room.
+
+Allow question counts:
+
+- 10. 
+- 20. 
+- 30. 
+- 50. 
+
+Recommend 10–20 questions for ordinary practice.
+
+Allow selection of:
+
+- All topics.
+- Specific topics.
+- Difficulty level.
+- Timed or untimed mode, if supported.
+
+Question types:
+
+- Multiple-choice questions.
+- Four answer options by default.
+- One correct answer.
+- Clear question numbering.
+- Previous and Next navigation.
+- Ability to change an answer before submission.
+- Question progress indicator.
+- Timer when enabled.
+
+At the end, display:
+
+- Total score.
+- Percentage.
+- Correct answers.
+- Incorrect answers.
+- Unanswered questions.
+- Topic-level performance.
+- Correct answers and explanations.
+
+Save the result locally and synchronize it to the account when online.
+
+Group CBT
+
+A signed-in host creates a group CBT session.
+
+Participants join through a link or room code.
+
+Allow at least 2 participants and support up to 50 participants in the initial architecture.
+
+The host configures:
+
+- Test title.
+- Topics.
+- Question count.
+- Duration.
+- Optional access restrictions.
+
+Everyone receives the same question set and test duration.
+
+Participants answer independently on their own phones.
+
+Use server-side grading.
+
+Do not reveal correct answers before the session closes or the host releases results.
+
+After submission, display:
+
+- Individual scores.
+- Percentages.
+- Correct and incorrect answers.
+- Completion status.
+- Group leaderboard.
+- Participant rankings.
+
+Rank by score, then completion time as a tie-breaker.
+
+The host can end the session and release results.
+
+Prevent users from changing submitted answers.
+
+If the network fails, preserve locally selected answers and safely synchronize them when connectivity returns, provided the test's submission rules allow it.
+
+---
+
+8. FLASHCARD STUDY SYSTEM
+
+Build a personal flashcard experience inspired by the uploaded Dribbble reference.
+
+Organize cards into decks and topics.
+
+Each deck should display:
+
+- Topic title.
+- Vector illustration.
+- Number of cards.
+- Estimated study duration.
+- Completion status.
+- New or recently added indicator.
+
+Students can:
+
+- Browse flashcards.
+- Open a deck.
+- Flip cards.
+- Mark a card as known or needs revision.
+- Move to the next or previous card.
+- Save cards.
+- Create personal collections.
+- Generate additional cards using AI.
+- Download cards for offline use.
+
+Allow the student to choose the number of cards to generate, such as 5, 10 or 20.
+
+Use a simple, smooth card-flip animation.
+
+Each flashcard should support:
+
+- Question or prompt.
+- Answer.
+- Explanation where appropriate.
+- Topic.
+- Lecture/source reference.
+- Difficulty.
+
+Allow cards to be saved to the user's personal collection.
+
+Personal flashcards must remain accessible offline once downloaded or saved locally.
+
+---
+
+9. AI KNOWLEDGE BASE AND QUESTION GENERATION
+
+The AI system must be grounded in the uploaded CSC 103 course materials.
+
+Build an admin-controlled document ingestion pipeline.
+
+Document processing
+
+Support PDF uploads initially.
+
+The system should:
+
+1. Accept uploaded documents.
+2. Extract text.
+3. Identify headings and topics.
+4. Preserve lecture structure.
+5. Extract definitions and important concepts.
+6. Extract relevant tables.
+7. Process diagrams where technically possible.
+8. Split the content into useful knowledge chunks.
+9. Attach source-document and page references.
+10. Store the extracted knowledge in the database.
+
+Keep original documents in private admin-only storage until processing is checked and approved.
+
+Do not automatically delete originals immediately after extraction.
+
+Allow administrators to remove originals later if desired.
+
+Structured knowledge
+
+Organize content as:
+
+Course → Lecture → Topic → Subtopic → Knowledge chunks.
+
+Every generated question should be traceable to the relevant source material.
+
+Question bank
+
+Store approved and generated questions.
+
+Support these question categories:
+
+- Flashcard questions.
+- Short-answer game questions.
+- Multiple-choice CBT questions.
+- Definition questions.
+- Application questions.
+- Scenario-based questions.
+- Tricky conceptual questions.
+
+Question records should include:
+
+- Question text.
+- Answer.
+- Explanation.
+- Answer options where applicable.
+- Correct option.
+- Topic and subtopic.
+- Lecture reference.
+- Source document.
+- Source page or location where available.
+- Difficulty.
+- Question type.
+- Creation method.
+- Approval status.
+- Duplicate/similarity information.
+
+AI question quality
+
+Do not allow AI to invent facts or unsupported academic claims.
+
+Questions must be grounded in the course knowledge base.
+
+For generated questions:
+
+- Verify that the answer is supported by the source.
+- Check that multiple-choice options are meaningful.
+- Ensure only one correct option unless explicitly configured otherwise.
+- Avoid ambiguous wording.
+- Avoid duplicate questions.
+- Avoid questions whose answers are not present in the materials.
+- Preserve lecturer terminology.
+- Identify questions requiring human review.
+
+The admin should be able to approve, edit or reject generated questions.
+
+Support a fast pre-generation workflow so the first launch already has enough questions to practise with.
+
+Mixed question selection
+
+The question selection service should:
+
+- Prefer approved questions.
+- Reuse saved generated questions when appropriate.
+- Supplement shortages with new AI-generated questions.
+- Avoid recently repeated questions in the same session.
+- Avoid duplicate questions within a test or game.
+- Track question exposure and performance.
+- Save validated generated questions for future use.
+
+The system should support continuous generation in batches of 10 during multiplayer games.
+
+---
+
+10. MULTI-PROVIDER AI ARCHITECTURE
+
+Build a provider-independent AI service layer.
+
+Support configuration for providers such as:
+
+- Google Gemini.
+- OpenRouter.
+- Groq.
+- Additional compatible providers later.
+
+The admin should be able to configure provider credentials and model settings securely.
+
+Use a configurable provider priority and fallback system.
+
+If one provider fails:
+
+- Attempt the next configured provider.
+- Log the failure.
+- Avoid exposing secret keys to the frontend.
+- Continue using the existing question bank where possible.
+
+Do not hardcode API keys.
+
+Do not assume a provider is available until its connection has been tested.
+
+Separate AI responsibilities into services:
+
+- Document extraction.
+- Knowledge organization.
+- Flashcard generation.
+- CBT generation.
+- Game question generation.
+- Question validation.
+- Similarity and duplicate detection.
+
+Do not call the AI API separately for every question when batch generation is possible.
+
+---
+
+11. OFFLINE-FIRST PWA
+
+This application must be installable as a Progressive Web App.
+
+Make installation easy for Android users.
+
+Implement:
+
+- Web app manifest.
+- Application icons.
+- Service worker.
+- Offline application shell.
+- IndexedDB storage.
+- Appropriate cache strategies.
+- Update notifications when a new application version is available.
+
+Provide a clear install experience when installation is available.
+
+Do not show a fake install button or promise installation on browsers that do not support the relevant install flow. Provide appropriate browser instructions when necessary.
+
+Offline functionality
+
+Users should be able to:
+
+- Open the installed application.
+- View saved flashcard decks.
+- Review downloaded questions.
+- View saved game results.
+- View saved CBT results.
+- Practise individual CBT using downloaded questions.
+- Review saved awards and achievements.
+
+The following features require internet:
+
+- Google authentication.
+- Hosting rooms.
+- Joining live multiplayer rooms.
+- Synchronized group CBT.
+- AI question generation.
+- Uploading course documents.
+- Server synchronization.
+
+When a user attempts an online-only feature while offline, show a simple, friendly message explaining that an internet connection is required.
+
+Local data management
+
+Use IndexedDB rather than relying exclusively on localStorage.
+
+Save:
+
+- Downloaded questions.
+- Saved flashcards.
+- Personal collections.
+- CBT attempts and results.
+- Game history.
+- Awards.
+- Pending synchronization records.
+
+Provide basic storage management so users can remove downloaded materials if needed.
+
+Ensure local data synchronization does not create duplicate records.
+
+When users sign in on another device, retrieve their account-backed progress.
+
+Do not claim that browser storage is permanent or guaranteed across devices. Clearly distinguish locally saved information from account-synchronized information.
+
+---
+
+12. STUDENT PROFILES AND SOCIAL FEATURES
+
+Build a simple profile for each registered user.
+
+Display:
+
+- Display name.
+- Profile avatar.
+- Games played.
+- Games won.
+- CBT tests completed.
+- Average CBT score.
+- Awards and medals.
+- Recent activity.
+- Saved flashcards.
+
+For the first release, do not build a complex social network or direct messaging system.
+
+Allow room invitations and result sharing.
+
+Use privacy-conscious public leaderboards. Never display participant email addresses.
+
+---
+
+13. ADMINISTRATIVE DASHBOARD
+
+Create a protected admin dashboard.
+
+Only the configured super-admin account can access it.
+
+Admin overview
+
+Show:
+
+- Total registered users.
+- Guest participants.
+- Total game rooms.
+- Active rooms.
+- CBT sessions.
+- Total questions.
+- Approved questions.
+- Questions awaiting review.
+- Processed course documents.
+- AI generation activity.
+
+Course materials
+
+Admin can:
+
+- Upload PDFs.
+- View uploaded documents.
+- Process documents.
+- Retry failed extraction.
+- Inspect extracted text.
+- View extraction status.
+- Manage documents.
+- Remove documents when appropriate.
+
+Knowledge base
+
+Admin can:
+
+- Browse lectures.
+- Browse topics.
+- Inspect knowledge chunks.
+- Edit incorrect extracted content.
+- Reprocess content.
+- View source references.
+
+Question management
+
+Admin can:
+
+- View all questions.
+- Search and filter.
+- Approve.
+- Reject.
+- Edit.
+- Delete.
+- Generate new batches.
+- Identify duplicates.
+- Filter by topic, difficulty, type and status.
+
+Room management
+
+Admin can:
+
+- View active rooms.
+- Monitor room status.
+- Inspect participants.
+- Pause or terminate problematic rooms.
+
+Platform settings
+
+Include:
+
+- AI provider configuration.
+- AI generation limits.
+- Default question settings.
+- Maximum room size.
+- CBT settings.
+- PWA configuration where applicable.
+- Super-admin configuration through protected server-side settings.
+
+The admin interface should be straightforward and usable on mobile as well as desktop.
+
+---
+
+14. TECHNICAL ARCHITECTURE
+
+Inspect the existing project before choosing implementation details.
+
+If starting from a blank project, use a maintainable TypeScript architecture.
+
+Suggested stack:
+
+Frontend:
+
+- React.
+- TypeScript.
+- Responsive CSS or Tailwind.
+- PWA support.
+- IndexedDB.
+
+Backend:
+
+- Node.js.
+- TypeScript.
+- Express or an equivalent maintainable API framework.
+
+Database:
+
+- PostgreSQL.
+
+Real-time communication:
+
+- WebSockets or an equivalent reliable real-time mechanism.
+
+Storage:
+
+- Private object storage for course documents.
+
+AI:
+
+- Provider abstraction with secure server-side API calls.
+
+Use a clean separation between:
+
+- UI components.
+- Authentication.
+- Database access.
+- Game engine.
+- CBT engine.
+- Question selection.
+- AI services.
+- Document processing.
+- Offline synchronization.
+- Administrative services.
+
+Server-authoritative game state
+
+The backend must be the source of truth for:
+
+- Active question.
+- Current questioner.
+- Participant turn order.
+- Answer attempts.
+- Scores.
+- Question history.
+- Game status.
+- Host controls.
+
+Clients should subscribe to real-time state updates.
+
+Never rely on independent client-side score calculations.
+
+Use transactions and idempotent operations for scoring and turn changes.
+
+Security
+
+Implement:
+
+- Authentication and authorization.
+- Protected admin routes.
+- Server-side role checks.
+- Secure session handling.
+- Input validation.
+- Rate limiting.
+- API key protection.
+- File upload validation.
+- Private course-document access.
+- Participant isolation between rooms.
+- Appropriate database access controls.
+
+Do not trust client-submitted scores, question answers or host privileges.
+
+---
+
+15. PERFORMANCE AND RELIABILITY
+
+The first release should be lightweight.
+
+Prioritize:
+
+- Fast mobile loading.
+- Small bundle sizes.
+- Optimized SVG assets.
+- Lazy-loaded routes.
+- Efficient database queries.
+- Cached approved questions.
+- Batched AI generation.
+- Real-time reconnection handling.
+- Graceful offline behaviour.
+
+Avoid generating vector graphics or calling AI services on every page load.
+
+Use database indexes for frequently queried records.
+
+Do not fetch every question or every game record at once.
+
+---
+
+16. IMPLEMENTATION PRIORITIES
+
+Build in this order.
+
+Phase 1 — Working foundation
+
+- Project inspection.
+- Authentication.
+- Guest joining.
+- Database schema.
+- Responsive application shell.
+- PWA configuration.
+- Basic admin access.
+
+Phase 2 — Course knowledge and questions
+
+- Document uploads.
+- Extraction pipeline.
+- Structured knowledge base.
+- Question bank.
+- AI generation and validation.
+- Admin approval workflow.
+
+Phase 3 — Multiplayer game
+
+- Room creation.
+- Room joining.
+- Public/private room support.
+- Participant management.
+- Server-authoritative turns.
+- Private answer reveal.
+- Scoring.
+- Fixed question sets.
+- Generate-as-we-go mode.
+- Host controls.
+- Final leaderboard.
+
+This phase has the highest priority.
+
+Phase 4 — CBT and flashcards
+
+- Individual CBT.
+- Group CBT.
+- Results and grading.
+- Flashcard decks.
+- Card generation.
+- Personal collections.
+
+Phase 5 — Offline and awards
+
+- IndexedDB persistence.
+- Offline review.
+- Offline individual CBT.
+- Guest progress storage.
+- Awards and medals.
+- Account progress claiming.
+
+Phase 6 — Polish and launch
+
+- Animations.
+- Vector illustrations.
+- Responsive testing.
+- Error handling.
+- Security checks.
+- Performance optimization.
+- Installation testing.
+
+If time is limited, prioritize a fully working game, question bank, flashcards and basic CBT over advanced decorative features.
+
+---
+
+17. TESTING AND ACCEPTANCE CRITERIA
+
+Do not consider the application complete merely because the screens render.
+
+Verify these actual workflows:
+
+Authentication and joining
+
+- A user can sign in with Google.
+- A signed-in user can host a room.
+- A guest can join through a link or code.
+- Duplicate emails within a room are rejected.
+- The same email can join another room.
+- Guests do not see other participants' email addresses.
+
+Multiplayer game
+
+- Multiple phones can join one room.
+- All participants see the same question.
+- Only the questioner can reveal the answer.
+- A wrong answer passes the question correctly.
+- A correct answer awards exactly one point.
+- The correct participant becomes the next questioner.
+- Nobody answering correctly awards the questioner one point.
+- Question generation continues in batches of 10.
+- Existing saved questions are reused appropriately.
+- The host can end the game.
+- All participants see consistent final results.
+
+CBT
+
+- Individual tests work.
+- Group tests work.
+- Tests support up to 50 questions.
+- Answers can be changed before submission.
+- Grading is accurate.
+- Group leaderboards display correct rankings.
+- Results are preserved.
+
+Flashcards
+
+- Cards flip correctly.
+- Saved cards remain accessible after closing the application.
+- Offline decks can be reviewed.
+- Personal collections work.
+
+PWA
+
+- The application can be installed where supported.
+- It launches as a standalone application.
+- The application shell loads offline.
+- Saved materials remain accessible offline.
+- Online-only features explain their connection requirements.
+- Updates do not silently destroy user data.
+
+Administration
+
+- Only the super-admin can access the dashboard.
+- Documents can be uploaded and processed.
+- Extracted knowledge can be inspected.
+- Questions can be approved and edited.
+- AI provider failures are handled gracefully.
+
+---
+
+18. DEVELOPMENT RULES
+
+Follow these rules throughout implementation:
+
+1. Build functional features, not placeholder buttons.
+2. Do not fake successful API responses.
+3. Do not hardcode scores, participants or question results.
+4. Do not expose AI keys in frontend code.
+5. Do not reveal private answers to other players.
+6. Do not let the frontend control authoritative game scoring.
+7. Do not delete course materials without an explicit administrative action.
+8. Do not silently replace source-based course content with invented content.
+9. Do not introduce unnecessary features that delay the first release.
+10. Keep the interface simple and consistent with the supplied visual reference.
+11. Test each major workflow before moving to the next.
+12. Preserve working functionality when making subsequent changes.
+
+Create or maintain project documentation describing:
+
+- Application architecture.
+- Database schema.
+- Environment variables.
+- AI provider configuration.
+- Document processing.
+- Game rules and state transitions.
+- PWA and offline behaviour.
+- Deployment instructions.
+- Known limitations.
+
+At the end, provide a clear implementation report showing:
+
+- What has actually been implemented.
+- What has been tested successfully.
+- What still needs configuration.
+- What requires external credentials or services.
+- Any known bugs or incomplete features.
+
+FINAL PRODUCT GOAL
+
+CSC 103 Study should feel like a fun, colourful, premium study application that students can install on their phones and immediately use to practise together.
+
+The first thing students should want to do is join a room, invite their friends, start asking questions and discover how much they actually understand.
+
+Make studying feel like playing a well-designed educational game — while keeping the academic content accurate and the technology reliable.

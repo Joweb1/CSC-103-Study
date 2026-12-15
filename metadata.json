@@ -1,0 +1,6 @@
+{
+  "name": "CSC 103 Study",
+  "description": "Mobile-first PWA for CSC 103 exam preparation with physical turn-based multiplayer flashcard games, individual and group CBT exams, offline flashcard decks, and AI-grounded question generation.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

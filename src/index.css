@@ -1,0 +1,185 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  :root {
+    --font-display: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+    --font-body: 'DM Sans', system-ui, -apple-system, sans-serif;
+    --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+  }
+
+  html {
+    font-family: var(--font-body);
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  h1, h2, h3, h4, .font-display {
+    font-family: var(--font-display);
+    text-wrap: balance;
+  }
+
+  .font-mono-num {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* 3D Flashcard Flip Utilities */
+.card-perspective {
+  perspective: 1200px;
+}
+
+.card-flip-inner {
+  position: relative;
+  width: 100%;
+  transition: transform 0.45s cubic-bezier(0.16, 1, 0.3, 1);
+  transform-style: preserve-3d;
+}
+
+.card-flip-inner.is-flipped {
+  transform: rotateY(180deg);
+}
+
+.card-face {
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+.card-face-back {
+  transform: rotateY(180deg);
+}
+
+/* Subtle stacked-card deck depth inspired by Dribbble reference */
+.stacked-deck {
+  position: relative;
+}
+
+.stacked-deck::before {
+  content: '';
+  position: absolute;
+  inset: 8px 10px -8px 10px;
+  border-radius: 1.5rem;
+  background: rgba(124, 92, 255, 0.14);
+  z-index: 0;
+  pointer-events: none;
+  transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.stacked-deck:hover::before {
+  transform: translateY(2px);
+}
+
+/* Celebration confetti float */
+@keyframes floatCelebration {
+  0% { transform: translateY(0px) rotate(0deg); opacity: 0.9; }
+  50% { transform: translateY(-8px) rotate(6deg); opacity: 1; }
+  100% { transform: translateY(0px) rotate(0deg); opacity: 0.9; }
+}
+
+.animate-celebrate {
+  animation: floatCelebration 2.8s ease-in-out infinite;
+}
+
+/* 3D Welcome Emblem & Loader Animations */
+@keyframes float3dCard {
+  0%, 100% {
+    transform: rotateX(12deg) rotateY(-18deg) translateY(0px);
+  }
+  50% {
+    transform: rotateX(4deg) rotateY(18deg) translateY(-10px);
+  }
+}
+
+@keyframes orbitSpin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+@keyframes orbitSpinReverse {
+  from { transform: rotate(360deg); }
+  to { transform: rotate(0deg); }
+}
+
+@keyframes shimmerSweep {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(220%); }
+}
+
+@keyframes modalPopIn {
+  0% {
+    opacity: 0;
+    transform: scale(0.94) translateY(10px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes cardShuffleFront {
+  0%, 100% { transform: translateY(0px) rotate(-4deg) scale(1); }
+  50% { transform: translateY(-9px) rotate(4deg) scale(1.04); }
+}
+
+@keyframes cardShuffleBack {
+  0%, 100% { transform: translateX(-14px) rotate(-14deg) scale(0.94); }
+  50% { transform: translateX(-20px) translateY(-5px) rotate(-20deg) scale(0.96); }
+}
+
+@keyframes cardShuffleRight {
+  0%, 100% { transform: translateX(14px) rotate(14deg) scale(0.94); }
+  50% { transform: translateX(20px) translateY(-5px) rotate(20deg) scale(0.96); }
+}
+
+.animate-float-3d {
+  transform-style: preserve-3d;
+  animation: float3dCard 5.2s ease-in-out infinite;
+}
+
+.animate-orbit-slow {
+  animation: orbitSpin 9s linear infinite;
+}
+
+.animate-orbit-reverse {
+  animation: orbitSpinReverse 13s linear infinite;
+}
+
+.animate-shimmer-bar {
+  animation: shimmerSweep 1.6s ease-in-out infinite;
+}
+
+.animate-modal-pop {
+  animation: modalPopIn 0.28s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-shuffle-front {
+  animation: cardShuffleFront 2.2s ease-in-out infinite;
+}
+
+.animate-shuffle-left {
+  animation: cardShuffleBack 2.2s ease-in-out infinite;
+}
+
+.animate-shuffle-right {
+  animation: cardShuffleRight 2.2s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card-flip-inner,
+  .animate-celebrate,
+  .animate-float-3d,
+  .animate-orbit-slow,
+  .animate-orbit-reverse,
+  .animate-shimmer-bar,
+  .animate-modal-pop,
+  .animate-shuffle-front,
+  .animate-shuffle-left,
+  .animate-shuffle-right {
+    transition: none !important;
+    animation: none !important;
+  }
+}
+
+.pb-safe {
+  padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+}
