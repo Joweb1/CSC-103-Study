@@ -7,11 +7,13 @@ import {
   CheckCircle2,
   Download,
   FolderPlus,
+  Info,
   RotateCw,
   Sparkles,
   Trash2,
 } from 'lucide-react';
 import { apiFetch } from '../lib/firebase';
+import { abbreviateSourceTitle, truncateText } from '../lib/flashcardFormat';
 import {
   deleteLocalCollection,
   getAllLocalCardProgress,
@@ -25,6 +27,7 @@ import {
 import type { AuthState, CourseTopic, FlashcardItem } from '../types';
 import { EmptyStateSvg, TopicIllustrationSvg } from './Illustrations';
 import { GenerationLoaderOverlay } from './GenerationLoaderOverlay';
+import { FlashcardExplanationModal } from './AppPopups';
 
 interface FlashcardsViewProps {
   isOnline: boolean;
@@ -55,6 +58,7 @@ export const FlashcardsView: React.FC<FlashcardsViewProps> = ({
   const [cards, setCards] = useState<FlashcardItem[]>([]);
   const [cardIndex, setCardIndex] = useState(0);
   const [flipped, setFlipped] = useState(false);
+  const [showExplanationModal, setShowExplanationModal] = useState(false);
   const [loadingDeck, setLoadingDeck] = useState(false);
   const [savedCards, setSavedCards] = useState<FlashcardItem[]>([]);
   const [offlineTopicIds, setOfflineTopicIds] = useState<Set<number>>(new Set());
@@ -344,56 +348,130 @@ export const FlashcardsView: React.FC<FlashcardsViewProps> = ({
         ) : (
           <>
             <div className="card-perspective">
-              <button
-                type="button"
-                onClick={() => setFlipped((f) => !f)}
-                aria-label={flipped ? 'Show question side' : 'Flip flashcard to reveal answer'}
-                className="w-full text-left cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#7C5CFF] rounded-3xl"
-              >
-                <div className={`card-flip-inner ${flipped ? 'is-flipped' : ''}`}>
-                  {/* Front Side */}
-                  <div className="card-face rounded-3xl bg-white dark:bg-[#171721] border border-black/10 dark:border-white/10 p-6 sm:p-10 min-h-[310px] flex flex-col justify-between">
-                    <div className="flex items-center justify-between text-xs text-zinc-500 dark:text-zinc-400">
-                      <span>
-                        {currentCard.subtopic} · {currentCard.lectureRef} · {currentCard.sourcePage}
-                      </span>
-                      <span className="capitalize">{currentCard.difficulty}</span>
-                    </div>
+              <div className={`card-flip-inner ${flipped ? 'is-flipped' : ''}`}>
+                {/* Front Side */}
+                <div
+                  aria-hidden={flipped}
+                  className={`card-face relative rounded-3xl bg-white dark:bg-[#171721] border border-black/10 dark:border-white/10 p-5 sm:p-8 min-h-[300px] sm:min-h-[320px] flex flex-col justify-between overflow-hidden ${
+                    flipped ? 'pointer-events-none' : ''
+                  }`}
+                >
+                  <button
+                    type="button"
+                    tabIndex={flipped ? -1 : 0}
+                    onClick={() => setFlipped(true)}
+                    aria-label="Flip flashcard to reveal answer"
+                    data-testid="flashcard-flip-front"
+                    className="absolute inset-0 z-10 rounded-3xl cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#7C5CFF]"
+                  />
 
-                    <p className="font-display text-xl sm:text-2xl font-bold text-[#14141F] dark:text-white leading-snug my-6">
-                      {currentCard.questionText}
-                    </p>
-
-                    <div className="flex items-center justify-between text-xs text-[#7C5CFF] font-semibold">
-                      <span className="inline-flex items-center gap-1.5">
-                        <RotateCw className="w-4 h-4" />
-                        <span>Tap card to flip for answer</span>
-                      </span>
-                      <span>{currentCard.userStatus === 'known' ? 'Marked Known' : 'Studying'}</span>
-                    </div>
+                  <div className="relative z-0 flex items-center justify-between gap-2 text-xs text-zinc-500 dark:text-zinc-400 min-w-0">
+                    <span
+                      className="truncate min-w-0"
+                      title={`${currentCard.subtopic} · ${currentCard.lectureRef} · ${currentCard.sourcePage}`}
+                    >
+                      {truncateText(currentCard.subtopic, 26)} · {abbreviateSourceTitle('', currentCard.lectureRef, 12)}
+                    </span>
+                    <span className="capitalize shrink-0 px-2 py-0.5 rounded-lg bg-black/5 dark:bg-white/8 text-[11px] font-semibold">
+                      {currentCard.difficulty}
+                    </span>
                   </div>
 
-                  {/* Back Side */}
-                  <div className="card-face card-face-back absolute inset-0 rounded-3xl bg-[#1D1838] text-white border border-[#7C5CFF]/40 p-6 sm:p-10 flex flex-col justify-between">
-                    <div className="flex items-center justify-between text-xs text-[#C7B8FF]">
-                      <span>Answer & Explanation</span>
-                      <span>{currentCard.sourceDocument}</span>
-                    </div>
+                  <p
+                    className={`relative z-0 font-display font-bold text-[#14141F] dark:text-white leading-snug my-5 break-words ${
+                      currentCard.questionText.length > 170
+                        ? 'text-base sm:text-lg'
+                        : currentCard.questionText.length > 105
+                          ? 'text-lg sm:text-xl'
+                          : 'text-xl sm:text-2xl'
+                    }`}
+                  >
+                    {currentCard.questionText}
+                  </p>
 
-                    <div className="my-4 space-y-3">
-                      <p className="font-display text-xl sm:text-2xl font-bold text-[#FACC15] leading-snug">
-                        {currentCard.answerText}
-                      </p>
-                      {currentCard.explanation && (
-                        <p className="text-sm text-zinc-200 leading-relaxed">{currentCard.explanation}</p>
-                      )}
-                    </div>
-
-                    <p className="text-xs text-[#C7B8FF]">Tap card to flip back to prompt</p>
+                  <div className="relative z-0 flex items-center justify-between gap-2 text-xs text-[#7C5CFF] font-semibold">
+                    <span className="inline-flex items-center gap-1.5 truncate">
+                      <RotateCw className="w-4 h-4 shrink-0" />
+                      <span className="truncate">Tap card to flip for answer</span>
+                    </span>
+                    <span className="shrink-0">
+                      {currentCard.userStatus === 'known' ? 'Marked Known' : 'Studying'}
+                    </span>
                   </div>
                 </div>
-              </button>
+
+                {/* Back Side — Clean Answer Only (Explanation opens in popup) */}
+                <div
+                  aria-hidden={!flipped}
+                  className={`card-face card-face-back absolute inset-0 rounded-3xl bg-[#1D1838] text-white border border-[#7C5CFF]/40 p-5 sm:p-8 flex flex-col justify-between overflow-hidden ${
+                    !flipped ? 'pointer-events-none' : ''
+                  }`}
+                >
+                  <button
+                    type="button"
+                    tabIndex={flipped ? 0 : -1}
+                    onClick={() => setFlipped(false)}
+                    aria-label="Flip flashcard back to question"
+                    data-testid="flashcard-flip-back"
+                    className="absolute inset-0 z-10 rounded-3xl cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#FACC15]"
+                  />
+
+                  <div className="relative z-0 flex items-center justify-between gap-2 text-xs text-[#C7B8FF] min-w-0">
+                    <span className="font-semibold shrink-0">Answer</span>
+                    <span
+                      data-testid="flashcard-source-label"
+                      title={`${currentCard.sourceDocument} (${currentCard.sourcePage})`}
+                      className="truncate min-w-0 max-w-[65%] text-right px-2 py-0.5 rounded-lg bg-white/10 text-[11px] font-medium"
+                    >
+                      {abbreviateSourceTitle(currentCard.sourceDocument, currentCard.lectureRef, 22)}
+                    </span>
+                  </div>
+
+                  <div className="relative z-0 my-3 overflow-hidden">
+                    <p
+                      className={`font-display font-bold text-[#FACC15] leading-snug break-words ${
+                        currentCard.answerText.length > 160
+                          ? 'text-sm sm:text-base'
+                          : currentCard.answerText.length > 90
+                            ? 'text-base sm:text-lg'
+                            : 'text-xl sm:text-2xl'
+                      }`}
+                    >
+                      {currentCard.answerText}
+                    </p>
+                  </div>
+
+                  <div className="relative flex items-center justify-between gap-2 pt-2">
+                    <span className="relative z-0 text-[11px] sm:text-xs text-[#C7B8FF] truncate">
+                      Tap card to flip back
+                    </span>
+                    {currentCard.explanation && (
+                      <button
+                        type="button"
+                        tabIndex={flipped ? 0 : -1}
+                        data-testid="see-more-explanation-btn"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setShowExplanationModal(true);
+                        }}
+                        className="relative z-20 min-h-[34px] px-3 py-1.5 rounded-xl bg-white/12 hover:bg-white/20 border border-white/15 text-white text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 transition-colors cursor-pointer"
+                      >
+                        <Info className="w-3.5 h-3.5 text-[#38BDF8]" />
+                        <span>See More Explanation</span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
             </div>
+
+            <FlashcardExplanationModal
+              open={showExplanationModal}
+              answerText={currentCard.answerText}
+              explanation={currentCard.explanation}
+              sourceLabel={`${currentCard.lectureRef} · ${currentCard.sourceDocument} · ${currentCard.sourcePage}`}
+              onClose={() => setShowExplanationModal(false)}
+            />
 
             {/* Study Action Controls */}
             <div className="grid grid-cols-3 gap-2.5">
@@ -442,6 +520,7 @@ export const FlashcardsView: React.FC<FlashcardsViewProps> = ({
                 disabled={cardIndex === 0}
                 onClick={() => {
                   setFlipped(false);
+                  setShowExplanationModal(false);
                   setCardIndex((i) => Math.max(0, i - 1));
                 }}
                 className="min-h-[48px] px-5 rounded-2xl bg-black/6 dark:bg-white/10 disabled:opacity-40 text-sm font-semibold text-[#14141F] dark:text-white inline-flex items-center gap-2 cursor-pointer"
@@ -455,6 +534,7 @@ export const FlashcardsView: React.FC<FlashcardsViewProps> = ({
                 disabled={cardIndex >= cards.length - 1}
                 onClick={() => {
                   setFlipped(false);
+                  setShowExplanationModal(false);
                   setCardIndex((i) => Math.min(cards.length - 1, i + 1));
                 }}
                 className="min-h-[48px] px-5 rounded-2xl bg-[#7C5CFF] hover:bg-[#6A48F5] disabled:opacity-40 text-white text-sm font-semibold inline-flex items-center gap-2 cursor-pointer"

@@ -9,14 +9,18 @@ import {
   Gamepad2,
   Play,
   RefreshCw,
+  Search,
   Settings,
   ShieldAlert,
   Sparkles,
   Trash2,
+  Trophy,
   Upload,
+  Users,
   X,
 } from 'lucide-react';
 import { apiFetch } from '../lib/firebase';
+import { formatRelativeLastSeen } from '../lib/flashcardFormat';
 import type { AuthState, CourseTopic, PublicRoomSummary } from '../types';
 
 interface AdminViewProps {
@@ -27,7 +31,34 @@ interface AdminViewProps {
   onNotify: (msg: string, tone?: 'info' | 'error' | 'success') => void;
 }
 
-type AdminTab = 'overview' | 'documents' | 'knowledge' | 'questions' | 'rooms' | 'settings';
+type AdminTab = 'overview' | 'users' | 'documents' | 'knowledge' | 'questions' | 'rooms' | 'settings';
+
+interface AdminRegisteredUserRow {
+  id: number;
+  displayName: string;
+  email: string;
+  avatarUrl: string | null;
+  role: string;
+  currentPoints: number;
+  gamePoints: number;
+  cbtPoints: number;
+  mostUsedFeature: 'Flashcard Game' | 'CBT Practice' | 'Study Deck' | 'New Member';
+  gamesPlayed: number;
+  cbtCompleted: number;
+  cardsStudied: number;
+  lastSeenAt: string | null;
+  isActive: boolean;
+  createdAt: string;
+}
+
+interface AdminUsersResponse {
+  summary: {
+    totalUsers: number;
+    activeNow: number;
+    totalPoints: number;
+  };
+  users: AdminRegisteredUserRow[];
+}
 
 interface AdminOverviewData {
   metrics: {
@@ -117,6 +148,9 @@ export const AdminView: React.FC<AdminViewProps> = ({
 }) => {
   const [tab, setTab] = useState<AdminTab>('overview');
   const [overview, setOverview] = useState<AdminOverviewData | null>(null);
+  const [usersData, setUsersData] = useState<AdminUsersResponse | null>(null);
+  const [userSearch, setUserSearch] = useState('');
+  const [onlyActiveUsers, setOnlyActiveUsers] = useState(false);
   const [documents, setDocuments] = useState<CourseDocRow[]>([]);
   const [chunks, setChunks] = useState<KnowledgeChunkRow[]>([]);
   const [questions, setQuestions] = useState<AdminQuestionRow[]>([]);
@@ -156,6 +190,9 @@ export const AdminView: React.FC<AdminViewProps> = ({
       if (tab === 'overview') {
         const res = await apiFetch('/api/admin/overview');
         if (res.ok) setOverview(await res.json());
+      } else if (tab === 'users') {
+        const res = await apiFetch('/api/admin/users');
+        if (res.ok) setUsersData(await res.json());
       } else if (tab === 'documents') {
         const res = await apiFetch('/api/admin/documents');
         if (res.ok) setDocuments((await res.json()).documents ?? []);
@@ -417,12 +454,24 @@ export const AdminView: React.FC<AdminViewProps> = ({
 
   const tabs: Array<{ id: AdminTab; label: string; icon: React.ReactNode }> = [
     { id: 'overview', label: 'Overview', icon: <Activity className="w-4 h-4" /> },
+    { id: 'users', label: 'Users', icon: <Users className="w-4 h-4" /> },
     { id: 'documents', label: 'Course PDFs', icon: <FileText className="w-4 h-4" /> },
     { id: 'knowledge', label: 'Knowledge Base', icon: <Database className="w-4 h-4" /> },
     { id: 'questions', label: 'Questions', icon: <BookOpen className="w-4 h-4" /> },
     { id: 'rooms', label: 'Live Games', icon: <Gamepad2 className="w-4 h-4" /> },
     { id: 'settings', label: 'AI & Settings', icon: <Settings className="w-4 h-4" /> },
   ];
+
+  const filteredUsers = (usersData?.users ?? []).filter((u) => {
+    if (onlyActiveUsers && !u.isActive) return false;
+    const q = userSearch.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      u.displayName.toLowerCase().includes(q) ||
+      u.email.toLowerCase().includes(q) ||
+      u.mostUsedFeature.toLowerCase().includes(q)
+    );
+  });
 
   return (
     <div className="space-y-6 pb-8">
@@ -468,7 +517,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
         <div className="space-y-6">
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
             {[
-              { label: 'Registered Students', value: overview.metrics.totalUsers },
+              { label: 'Registered Students', value: overview.metrics.totalUsers, onClick: () => setTab('users') },
               { label: 'Guest Identities', value: overview.metrics.totalGuests },
               { label: 'Active / Total Games', value: `${overview.metrics.activeRooms}/${overview.metrics.totalRooms}` },
               { label: 'Approved / Pending Qs', value: `${overview.metrics.approvedQuestions}/${overview.metrics.pendingQuestions}` },
@@ -476,7 +525,10 @@ export const AdminView: React.FC<AdminViewProps> = ({
             ].map((m) => (
               <div
                 key={m.label}
-                className="rounded-2xl bg-white dark:bg-[#171721] border border-black/8 dark:border-white/8 p-4"
+                onClick={m.onClick}
+                className={`rounded-2xl bg-white dark:bg-[#171721] border border-black/8 dark:border-white/8 p-4 ${
+                  m.onClick ? 'cursor-pointer hover:border-[#7C5CFF]/60 transition-colors' : ''
+                }`}
               >
                 <p className="text-xs text-zinc-500 dark:text-zinc-400">{m.label}</p>
                 <p className="font-mono-num text-2xl font-extrabold text-[#14141F] dark:text-white mt-1">
@@ -1076,6 +1128,162 @@ export const AdminView: React.FC<AdminViewProps> = ({
             </button>
           </div>
         </form>
+      )}
+      {/* TAB: REGISTERED USERS */}
+      {tab === 'users' && (
+        <div className="space-y-5" data-testid="admin-users-panel">
+          {/* Summary Stats */}
+          <div className="grid grid-cols-3 gap-3">
+            <div className="rounded-2xl bg-white dark:bg-[#171721] border border-black/8 dark:border-white/8 p-4">
+              <p className="text-xs text-zinc-500 dark:text-zinc-400">Signed-In Users</p>
+              <p className="font-mono-num text-2xl font-extrabold text-[#14141F] dark:text-white mt-1">
+                {usersData?.summary.totalUsers ?? 0}
+              </p>
+            </div>
+            <div className="rounded-2xl bg-white dark:bg-[#171721] border border-black/8 dark:border-white/8 p-4">
+              <p className="text-xs text-zinc-500 dark:text-zinc-400">Active Now</p>
+              <p className="font-mono-num text-2xl font-extrabold text-[#22C55E] mt-1">
+                {usersData?.summary.activeNow ?? 0}
+              </p>
+            </div>
+            <div className="rounded-2xl bg-white dark:bg-[#171721] border border-black/8 dark:border-white/8 p-4">
+              <p className="text-xs text-zinc-500 dark:text-zinc-400">Total Points</p>
+              <p className="font-mono-num text-2xl font-extrabold text-[#7C5CFF] mt-1">
+                {usersData?.summary.totalPoints ?? 0}
+              </p>
+            </div>
+          </div>
+
+          {/* Search & Active Filter */}
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="relative flex-1 min-w-[220px]">
+              <Search className="w-4 h-4 text-zinc-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="text"
+                value={userSearch}
+                onChange={(e) => setUserSearch(e.target.value)}
+                placeholder="Search by name, email, or feature..."
+                aria-label="Search registered users"
+                className="w-full min-h-[42px] pl-10 pr-4 rounded-xl bg-white dark:bg-[#171721] border border-black/10 dark:border-white/10 text-sm text-[#14141F] dark:text-white"
+              />
+            </div>
+            <button
+              type="button"
+              onClick={() => setOnlyActiveUsers((v) => !v)}
+              className={`min-h-[42px] px-4 rounded-xl text-xs font-semibold border inline-flex items-center gap-2 transition-colors cursor-pointer ${
+                onlyActiveUsers
+                  ? 'bg-[#22C55E]/15 border-[#22C55E]/50 text-[#15803D] dark:text-[#4ADE80]'
+                  : 'bg-white dark:bg-[#171721] border-black/10 dark:border-white/10 text-zinc-600 dark:text-zinc-300'
+              }`}
+            >
+              <span
+                className={`w-2 h-2 rounded-full ${
+                  onlyActiveUsers ? 'bg-[#22C55E]' : 'bg-zinc-400'
+                }`}
+              />
+              <span>Active Now Only</span>
+            </button>
+          </div>
+
+          {/* Simple Registered Users List */}
+          <div className="rounded-3xl bg-white dark:bg-[#171721] border border-black/8 dark:border-white/8 overflow-hidden">
+            {filteredUsers.length === 0 ? (
+              <div className="p-10 text-center space-y-2">
+                <Users className="w-8 h-8 text-zinc-400 mx-auto" />
+                <p className="font-display font-bold text-sm text-[#14141F] dark:text-white">
+                  {usersData?.users.length ? 'No matching users found' : 'No signed-in users yet'}
+                </p>
+                <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                  Registered accounts appear here automatically once users sign in with Google.
+                </p>
+              </div>
+            ) : (
+              <div className="divide-y divide-black/6 dark:divide-white/8">
+                {filteredUsers.map((u) => (
+                  <div
+                    key={u.id}
+                    data-testid="admin-user-row"
+                    className="p-4 sm:px-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-black/[0.02] dark:hover:bg-white/[0.02] transition-colors"
+                  >
+                    {/* Left: Avatar + Name + Email */}
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="relative shrink-0">
+                        {u.avatarUrl ? (
+                          <img
+                            src={u.avatarUrl}
+                            alt={u.displayName}
+                            referrerPolicy="no-referrer"
+                            className="w-10 h-10 rounded-xl object-cover border border-black/10 dark:border-white/10"
+                          />
+                        ) : (
+                          <div className="w-10 h-10 rounded-xl bg-[#7C5CFF]/15 text-[#7C5CFF] font-display font-bold text-sm flex items-center justify-center">
+                            {u.displayName.slice(0, 1).toUpperCase()}
+                          </div>
+                        )}
+                        <span
+                          title={u.isActive ? 'Active now' : 'Offline'}
+                          className={`absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 border-white dark:border-[#171721] ${
+                            u.isActive ? 'bg-[#22C55E]' : 'bg-zinc-400 dark:bg-zinc-600'
+                          }`}
+                        />
+                      </div>
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                          <p className="font-display font-bold text-sm text-[#14141F] dark:text-white truncate">
+                            {u.displayName}
+                          </p>
+                          {u.role === 'super_admin' && (
+                            <span className="px-1.5 py-0.5 rounded-md bg-[#FF7A45]/15 text-[#EA580C] dark:text-[#FF7A45] text-[10px] font-bold uppercase shrink-0">
+                              Admin
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-xs text-zinc-500 dark:text-zinc-400 truncate">
+                          {u.email}
+                        </p>
+                      </div>
+                    </div>
+
+                    {/* Right: Most Used Feature, Points, Status / Last Seen */}
+                    <div className="flex flex-wrap sm:flex-nowrap items-center gap-3 sm:gap-5 text-xs shrink-0 pl-13 sm:pl-0">
+                      <div className="min-w-[110px]">
+                        <p className="text-[10px] uppercase tracking-wide text-zinc-400">Most Used</p>
+                        <p className="font-semibold text-[#14141F] dark:text-white mt-0.5">
+                          {u.mostUsedFeature}
+                        </p>
+                        <p className="text-[11px] text-zinc-500 dark:text-zinc-400 font-mono-num">
+                          {u.gamesPlayed}g · {u.cbtCompleted} cbt · {u.cardsStudied} cards
+                        </p>
+                      </div>
+
+                      <div className="min-w-[74px] sm:text-right">
+                        <p className="text-[10px] uppercase tracking-wide text-zinc-400">Points</p>
+                        <p className="font-mono-num font-bold text-sm text-[#7C5CFF] inline-flex items-center gap-1 mt-0.5">
+                          <Trophy className="w-3.5 h-3.5 text-[#FACC15]" />
+                          <span>{u.currentPoints}</span>
+                        </p>
+                      </div>
+
+                      <div className="min-w-[92px] sm:text-right">
+                        <p className="text-[10px] uppercase tracking-wide text-zinc-400">Status</p>
+                        {u.isActive ? (
+                          <p className="font-semibold text-[#22C55E] inline-flex items-center gap-1.5 mt-0.5">
+                            <span className="w-1.5 h-1.5 rounded-full bg-[#22C55E]" />
+                            <span>Active now</span>
+                          </p>
+                        ) : (
+                          <p className="font-medium text-zinc-500 dark:text-zinc-400 mt-0.5">
+                            {formatRelativeLastSeen(u.lastSeenAt)}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
       )}
     </div>
   );

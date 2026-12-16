@@ -6,6 +6,7 @@ import {
   Crown,
   Eye,
   EyeOff,
+  Info,
   Lock,
   LogOut,
   Pause,
@@ -45,6 +46,8 @@ import type {
 import { EmptyStateSvg, MedalIllustrationSvg, WhatsAppIconSvg } from './Illustrations';
 import { TrophyCelebration3D } from './TrophyCelebration3D';
 import { GenerationLoaderOverlay } from './GenerationLoaderOverlay';
+import { FlashcardExplanationModal } from './AppPopups';
+import { abbreviateSourceTitle, truncateText } from '../lib/flashcardFormat';
 import { buildWhatsAppShareUrl, getShareBaseUrl } from '../lib/whatsappShare';
 
 function formatCountdown(deadlineMs: number, nowMs: number): string {
@@ -110,6 +113,7 @@ export const PlayView: React.FC<PlayViewProps> = ({
   const [rankings, setRankings] = useState<GameParticipantView[]>([]);
   const [roomAwards, setRoomAwards] = useState<AwardRecord[]>([]);
   const [answerFlipped, setAnswerFlipped] = useState(false);
+  const [explanationModalOpen, setExplanationModalOpen] = useState(false);
   const [submittingVerdict, setSubmittingVerdict] = useState(false);
   const [startingGame, setStartingGame] = useState(false);
   const [wsConnected, setWsConnected] = useState(false);
@@ -144,6 +148,7 @@ export const PlayView: React.FC<PlayViewProps> = ({
     if (qId !== lastQuestionIdRef.current) {
       lastQuestionIdRef.current = qId;
       setAnswerFlipped(false);
+      setExplanationModalOpen(false);
     }
   }, [gameState?.currentQuestion?.id]);
 
@@ -1162,25 +1167,42 @@ export const PlayView: React.FC<PlayViewProps> = ({
               <div className="card-perspective">
                 <div className={`card-flip-inner ${answerFlipped && gameState.isViewerQuestioner ? 'is-flipped' : ''}`}>
                   {/* FRONT: Question shown to ALL participants */}
-                  <div className="card-face rounded-3xl bg-white dark:bg-[#171721] border border-black/10 dark:border-white/10 p-6 sm:p-8 min-h-[290px] flex flex-col justify-between">
-                    <div>
-                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-zinc-500 dark:text-zinc-400 mb-4">
-                        <span>
-                          {gameState.currentQuestion.topicTitle} · {gameState.currentQuestion.lectureRef} ·{' '}
-                          {gameState.currentQuestion.difficulty}
+                  <div
+                    aria-hidden={answerFlipped && gameState.isViewerQuestioner}
+                    className={`card-face rounded-3xl bg-white dark:bg-[#171721] border border-black/10 dark:border-white/10 p-5 sm:p-8 min-h-[290px] flex flex-col justify-between overflow-hidden ${
+                      answerFlipped && gameState.isViewerQuestioner ? 'pointer-events-none' : ''
+                    }`}
+                  >
+                    <div className="min-w-0">
+                      <div className="flex items-center justify-between gap-2 text-xs text-zinc-500 dark:text-zinc-400 mb-4 min-w-0">
+                        <span
+                          className="truncate min-w-0"
+                          title={`${gameState.currentQuestion.topicTitle} · ${gameState.currentQuestion.lectureRef} · ${gameState.currentQuestion.difficulty}`}
+                        >
+                          {truncateText(gameState.currentQuestion.topicTitle, 22)} ·{' '}
+                          {abbreviateSourceTitle('', gameState.currentQuestion.lectureRef, 10)} ·{' '}
+                          <span className="capitalize">{gameState.currentQuestion.difficulty}</span>
                         </span>
-                        <span className="font-mono-num">
+                        <span className="font-mono-num shrink-0 font-semibold">
                           Q#{gameState.currentQuestionNumber}
                         </span>
                       </div>
 
-                      <h2 className="font-display text-xl sm:text-2xl font-bold leading-snug text-[#14141F] dark:text-white">
+                      <h2
+                        className={`font-display font-bold leading-snug text-[#14141F] dark:text-white break-words ${
+                          gameState.currentQuestion.questionText.length > 170
+                            ? 'text-base sm:text-lg'
+                            : gameState.currentQuestion.questionText.length > 105
+                              ? 'text-lg sm:text-xl'
+                              : 'text-xl sm:text-2xl'
+                        }`}
+                      >
                         {gameState.currentQuestion.questionText}
                       </h2>
                     </div>
 
-                    <div className="mt-8 pt-5 border-t border-black/8 dark:border-white/10 flex flex-wrap items-center justify-between gap-3">
-                      <div className="text-xs text-zinc-500 dark:text-zinc-400">
+                    <div className="mt-6 pt-4 border-t border-black/8 dark:border-white/10 flex flex-wrap items-center justify-between gap-3">
+                      <div className="text-xs text-zinc-500 dark:text-zinc-400 min-w-0">
                         <span>Questioner: </span>
                         <strong className="text-[#14141F] dark:text-white">{questioner?.displayName}</strong>
                         <span className="mx-2">·</span>
@@ -1192,51 +1214,84 @@ export const PlayView: React.FC<PlayViewProps> = ({
                         <button
                           type="button"
                           onClick={() => setAnswerFlipped(true)}
-                          className="min-h-[44px] px-4 rounded-2xl bg-[#7C5CFF] hover:bg-[#6A48F5] text-white text-sm font-semibold inline-flex items-center gap-2 cursor-pointer"
+                          className="min-h-[44px] px-4 rounded-2xl bg-[#7C5CFF] hover:bg-[#6A48F5] text-white text-sm font-semibold inline-flex items-center gap-2 cursor-pointer shrink-0"
                         >
                           <Eye className="w-4 h-4" />
                           <span>Reveal Private Answer</span>
                         </button>
                       ) : (
                         <span className="inline-flex items-center gap-1.5 text-xs text-zinc-500 dark:text-zinc-400">
-                          <Lock className="w-3.5 h-3.5" />
+                          <Lock className="w-3.5 h-3.5 shrink-0" />
                           <span>Answer visible only to {questioner?.displayName}</span>
                         </span>
                       )}
                     </div>
                   </div>
 
-                  {/* BACK: PRIVATE ANSWER — Rendered ONLY for Active Questioner */}
+                  {/* BACK: PRIVATE ANSWER — Rendered ONLY for Active Questioner (Explanation opens in popup) */}
                   {gameState.isViewerQuestioner && (
-                    <div className="card-face card-face-back absolute inset-0 rounded-3xl bg-[#1D1838] text-white border border-[#7C5CFF]/40 p-6 sm:p-8 flex flex-col justify-between">
-                      <div>
-                        <div className="flex items-center justify-between text-xs text-[#C7B8FF] mb-3">
-                          <span>Private Answer Key · Keep screen tilted away</span>
-                          <button
-                            type="button"
-                            onClick={() => setAnswerFlipped(false)}
-                            className="inline-flex items-center gap-1 text-white/80 hover:text-white cursor-pointer"
-                          >
-                            <EyeOff className="w-3.5 h-3.5" />
-                            <span>Hide</span>
-                          </button>
-                        </div>
-                        <p className="font-display text-xl sm:text-2xl font-bold text-[#FACC15] leading-snug">
+                    <div
+                      aria-hidden={!answerFlipped}
+                      className={`card-face card-face-back absolute inset-0 rounded-3xl bg-[#1D1838] text-white border border-[#7C5CFF]/40 p-5 sm:p-8 flex flex-col justify-between overflow-hidden ${
+                        !answerFlipped ? 'pointer-events-none' : ''
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2 text-xs text-[#C7B8FF] min-w-0">
+                        <span className="truncate min-w-0">Private Answer · Keep tilted away</span>
+                        <button
+                          type="button"
+                          onClick={() => setAnswerFlipped(false)}
+                          className="inline-flex items-center gap-1 text-white/85 hover:text-white shrink-0 px-2 py-1 rounded-lg bg-white/10 cursor-pointer"
+                        >
+                          <EyeOff className="w-3.5 h-3.5" />
+                          <span>Hide</span>
+                        </button>
+                      </div>
+
+                      <div className="my-3 overflow-hidden">
+                        <p
+                          className={`font-display font-bold text-[#FACC15] leading-snug break-words ${
+                            (gameState.currentQuestion.privateAnswerText?.length ?? 0) > 160
+                              ? 'text-sm sm:text-base'
+                              : (gameState.currentQuestion.privateAnswerText?.length ?? 0) > 90
+                                ? 'text-base sm:text-lg'
+                                : 'text-xl sm:text-2xl'
+                          }`}
+                        >
                           {gameState.currentQuestion.privateAnswerText}
                         </p>
+                      </div>
+
+                      <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
+                        <p className="text-[11px] sm:text-xs text-zinc-300 truncate min-w-0">
+                          Judge {responder?.displayName}’s answer below.
+                        </p>
                         {gameState.currentQuestion.privateExplanation && (
-                          <p className="mt-3 text-sm text-zinc-200 leading-relaxed">
-                            {gameState.currentQuestion.privateExplanation}
-                          </p>
+                          <button
+                            type="button"
+                            data-testid="play-see-more-explanation-btn"
+                            onClick={() => setExplanationModalOpen(true)}
+                            className="min-h-[34px] px-3 py-1.5 rounded-xl bg-white/12 hover:bg-white/20 border border-white/15 text-white text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 transition-colors cursor-pointer"
+                          >
+                            <Info className="w-3.5 h-3.5 text-[#38BDF8]" />
+                            <span>See More Explanation</span>
+                          </button>
                         )}
                       </div>
-                      <p className="text-xs text-zinc-300">
-                        Judge {responder?.displayName}’s spoken answer below.
-                      </p>
                     </div>
                   )}
                 </div>
               </div>
+            )}
+
+            {gameState.currentQuestion && gameState.isViewerQuestioner && (
+              <FlashcardExplanationModal
+                open={explanationModalOpen}
+                answerText={gameState.currentQuestion.privateAnswerText ?? ''}
+                explanation={gameState.currentQuestion.privateExplanation ?? ''}
+                sourceLabel={`${gameState.currentQuestion.topicTitle} · ${gameState.currentQuestion.lectureRef}`}
+                onClose={() => setExplanationModalOpen(false)}
+              />
             )}
 
             {/* ACTIVE QUESTIONER VERDICT CONTROLS (Large Thumb-Zone Buttons) */}

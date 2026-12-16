@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ArrowRight, Check, Download, Share, Sparkles, X } from 'lucide-react';
+import { ArrowRight, BookOpen, Check, Download, Share, Sparkles, X } from 'lucide-react';
 import {
   GoogleMarkSvg,
   InstallAppPhoneSvg,
@@ -418,6 +418,103 @@ export const InstallAppModal: React.FC<InstallAppModalProps> = ({
               </button>
             </div>
           </div>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+// ============================================================================
+// 4. FLASHCARD "SEE MORE EXPLANATION" POPUP MODAL
+// ============================================================================
+interface FlashcardExplanationModalProps {
+  open: boolean;
+  answerText: string;
+  explanation: string;
+  sourceLabel?: string;
+  onClose: () => void;
+}
+
+export const FlashcardExplanationModal: React.FC<FlashcardExplanationModalProps> = ({
+  open,
+  answerText,
+  explanation,
+  sourceLabel,
+  onClose,
+}) => {
+  if (!open) return null;
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="flashcard-explanation-title"
+      data-testid="flashcard-explanation-modal"
+      className="fixed inset-0 z-[65] bg-black/70 backdrop-blur-sm flex items-center justify-center p-4"
+      onClick={onClose}
+    >
+      <div
+        className="relative w-full max-w-lg rounded-3xl bg-white dark:bg-[#171721] border border-black/10 dark:border-white/12 p-5 sm:p-6 shadow-2xl animate-modal-pop max-h-[85vh] flex flex-col"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-start justify-between gap-3 pb-3 border-b border-black/8 dark:border-white/10">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <span className="w-9 h-9 rounded-xl bg-[#7C5CFF]/15 text-[#7C5CFF] flex items-center justify-center shrink-0">
+              <BookOpen className="w-4 h-4" />
+            </span>
+            <div className="min-w-0">
+              <h2
+                id="flashcard-explanation-title"
+                className="font-display font-bold text-base sm:text-lg text-[#14141F] dark:text-white"
+              >
+                Detailed Explanation
+              </h2>
+              {sourceLabel && (
+                <p className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
+                  {sourceLabel}
+                </p>
+              )}
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close explanation"
+            data-testid="explanation-modal-close"
+            className="w-9 h-9 rounded-xl bg-black/6 dark:bg-white/10 hover:bg-black/12 dark:hover:bg-white/15 flex items-center justify-center text-zinc-600 dark:text-zinc-300 cursor-pointer shrink-0"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        <div className="overflow-y-auto py-4 space-y-4">
+          <div className="rounded-2xl bg-[#7C5CFF]/10 dark:bg-[#7C5CFF]/15 border border-[#7C5CFF]/25 p-3.5">
+            <p className="text-[10px] font-bold uppercase tracking-wider text-[#7C5CFF] mb-1">
+              Answer
+            </p>
+            <p className="font-display font-bold text-sm sm:text-base text-[#14141F] dark:text-white leading-snug">
+              {answerText}
+            </p>
+          </div>
+
+          <div className="space-y-1.5">
+            <p className="text-[10px] font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+              Why This Is Correct
+            </p>
+            <p className="text-sm text-zinc-700 dark:text-zinc-200 leading-relaxed whitespace-pre-line">
+              {explanation}
+            </p>
+          </div>
+        </div>
+
+        <div className="pt-3 border-t border-black/8 dark:border-white/10 flex justify-end">
+          <button
+            type="button"
+            onClick={onClose}
+            className="min-h-[42px] px-5 rounded-xl bg-[#7C5CFF] hover:bg-[#6A48F5] text-white text-sm font-semibold cursor-pointer transition-colors"
+          >
+            Got It
+          </button>
         </div>
       </div>
     </div>

@@ -24,11 +24,13 @@ import {
   users,
 } from '../db/schema.ts';
 import {
+  getUserLastActiveMs,
   optionalAuth,
   requireAuth,
   requireSuperAdmin,
   type AuthRequest,
 } from '../middleware/auth.ts';
+import { computeMostUsedFeature, isUserActiveRecently } from '../lib/flashcardFormat.ts';
 import {
   computeGameAwards,
   computeRankings,
@@ -2447,6 +2449,119 @@ export function createApiRouter(): Router {
     } catch (error) {
       console.error('GET /api/admin/overview failed:', error);
       res.status(500).json({ error: 'Failed to load admin overview.' });
+    }
+  });
+
+  router.get('/admin/users', requireSuperAdmin, async (_req, res) => {
+    try {
+      const [allUsers, gameStats, cbtStats, flashcardStats] = await Promise.all([
+        db.select().from(users).orderBy(desc(users.updatedAt)),
+        db
+          .select({
+            userId: gameParticipants.userId,
+            gamesPlayed: sql<number>`CAST(COUNT(${gameParticipants.id}) AS INTEGER)`,
+            gamePoints: sql<number>`CAST(COALESCE(SUM(${gameParticipants.score}), 0) AS INTEGER)`,
+            lastGameAt: sql<string | null>`MAX(${gameParticipants.joinedAt})`,
+          })
+          .from(gameParticipants)
+          .where(sql`${gameParticipants.userId} IS NOT NULL`)
+          .groupBy(gameParticipants.userId),
+        db
+          .select({
+            userId: cbtSubmissions.userId,
+            cbtCompleted: sql<number>`CAST(COUNT(${cbtSubmissions.id}) AS INTEGER)`,
+            cbtPoints: sql<number>`CAST(COALESCE(SUM(${cbtSubmissions.score}), 0) AS INTEGER)`,
+            lastCbtAt: sql<string | null>`MAX(COALESCE(${cbtSubmissions.submittedAt}, ${cbtSubmissions.createdAt}))`,
+          })
+          .from(cbtSubmissions)
+          .where(and(sql`${cbtSubmissions.userId} IS NOT NULL`, eq(cbtSubmissions.isSubmitted, true)))
+          .groupBy(cbtSubmissions.userId),
+        db
+          .select({
+            userId: userFlashcardProgress.userId,
+            cardsStudied: sql<number>`CAST(COUNT(${userFlashcardProgress.id}) AS INTEGER)`,
+            lastCardAt: sql<string | null>`MAX(${userFlashcardProgress.updatedAt})`,
+          })
+          .from(userFlashcardProgress)
+          .groupBy(userFlashcardProgress.userId),
+      ]);
+
+      const gameByUser = new Map<number, (typeof gameStats)[number]>();
+      for (const row of gameStats) {
+        if (row.userId != null) gameByUser.set(row.userId, row);
+      }
+      const cbtByUser = new Map<number, (typeof cbtStats)[number]>();
+      for (const row of cbtStats) {
+        if (row.userId != null) cbtByUser.set(row.userId, row);
+      }
+      const cardByUser = new Map<number, (typeof flashcardStats)[number]>();
+      for (const row of flashcardStats) {
+        if (row.userId != null) cardByUser.set(row.userId, row);
+      }
+
+      const nowMs = Date.now();
+
+      const enriched = allUsers.map((u) => {
+        const g = gameByUser.get(u.id);
+        const c = cbtByUser.get(u.id);
+        const f = cardByUser.get(u.id);
+
+        const gamesPlayed = Number(g?.gamesPlayed ?? 0);
+        const gamePoints = Number(g?.gamePoints ?? 0);
+        const cbtCompleted = Number(c?.cbtCompleted ?? 0);
+        const cbtPoints = Number(c?.cbtPoints ?? 0);
+        const cardsStudied = Number(f?.cardsStudied ?? 0);
+
+        const candidateTimestamps = [
+          u.updatedAt ? new Date(u.updatedAt).getTime() : 0,
+          u.createdAt ? new Date(u.createdAt).getTime() : 0,
+          getUserLastActiveMs(u.id) ?? 0,
+          g?.lastGameAt ? Date.parse(String(g.lastGameAt)) : 0,
+          c?.lastCbtAt ? Date.parse(String(c.lastCbtAt)) : 0,
+          f?.lastCardAt ? Date.parse(String(f.lastCardAt)) : 0,
+        ].filter((ts) => Number.isFinite(ts) && ts > 0);
+
+        const maxTs = candidateTimestamps.length > 0 ? Math.max(...candidateTimestamps) : null;
+        const lastSeenAt = maxTs ? new Date(maxTs).toISOString() : null;
+        const isActive = isUserActiveRecently(lastSeenAt, nowMs);
+
+        return {
+          id: u.id,
+          displayName: u.displayName,
+          email: u.email,
+          avatarUrl: u.avatarUrl,
+          role: u.role,
+          currentPoints: gamePoints + cbtPoints,
+          gamePoints,
+          cbtPoints,
+          mostUsedFeature: computeMostUsedFeature({ gamesPlayed, cbtCompleted, cardsStudied }),
+          gamesPlayed,
+          cbtCompleted,
+          cardsStudied,
+          lastSeenAt,
+          isActive,
+          createdAt: u.createdAt,
+        };
+      });
+
+      enriched.sort((a, b) => {
+        if (a.isActive !== b.isActive) return a.isActive ? -1 : 1;
+        const tsA = a.lastSeenAt ? Date.parse(a.lastSeenAt) : 0;
+        const tsB = b.lastSeenAt ? Date.parse(b.lastSeenAt) : 0;
+        return tsB - tsA;
+      });
+
+      res.json({
+        summary: {
+          totalUsers: enriched.length,
+          activeNow: enriched.filter((u) => u.isActive).length,
+          totalPoints: enriched.reduce((acc, u) => acc + u.currentPoints, 0),
+        },
+        users: enriched,
+      });
+    } catch (error) {
+      console.error('GET /api/admin/users failed:', error);
+      res.status(500).json({ error: 'Failed to load registered users.' });
     }
   });
 

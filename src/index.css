@@ -49,6 +49,14 @@
   transform: rotateY(180deg);
 }
 
+.card-flip-inner.is-flipped > .card-face:not(.card-face-back) {
+  pointer-events: none;
+}
+
+.card-flip-inner:not(.is-flipped) > .card-face-back {
+  pointer-events: none;
+}
+
 /* Subtle stacked-card deck depth inspired by Dribbble reference */
 .stacked-deck {
   position: relative;

@@ -31,6 +31,12 @@ export function isConfiguredSuperAdminEmail(email?: string | null): boolean {
   return allowed.includes(email.trim().toLowerCase());
 }
 
+const lastActiveByUserId = new Map<number, number>();
+
+export function getUserLastActiveMs(userId: number): number | null {
+  return lastActiveByUserId.get(userId) ?? null;
+}
+
 export async function syncFirebaseUser(decoded: DecodedIdToken): Promise<DbUser> {
   const email = (decoded.email ?? '').trim().toLowerCase();
   const displayName = decoded.name || email.split('@')[0] || 'Student';
@@ -60,7 +66,11 @@ export async function syncFirebaseUser(decoded: DecodedIdToken): Promise<DbUser>
       })
       .returning();
 
-    return rows[0];
+    const dbUser = rows[0];
+    if (dbUser?.id) {
+      lastActiveByUserId.set(dbUser.id, Date.now());
+    }
+    return dbUser;
   } catch (error) {
     console.error('Database user upsert failed:', error);
     throw new Error('Authentication sync failed. Please try again.', { cause: error });
