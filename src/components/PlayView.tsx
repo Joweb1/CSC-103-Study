@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import {
   Check,
   Clock,
@@ -44,11 +44,15 @@ import type {
   PublicRoomSummary,
 } from '../types';
 import { EmptyStateSvg, MedalIllustrationSvg, WhatsAppIconSvg } from './Illustrations';
-import { TrophyCelebration3D } from './TrophyCelebration3D';
 import { GenerationLoaderOverlay } from './GenerationLoaderOverlay';
 import { FlashcardExplanationModal } from './AppPopups';
 import { abbreviateSourceTitle, truncateText } from '../lib/flashcardFormat';
 import { buildWhatsAppShareUrl, getShareBaseUrl } from '../lib/whatsappShare';
+import { safeCopyToClipboard } from '../lib/browserCompat';
+
+const TrophyCelebration3D = React.lazy(() =>
+  import('./TrophyCelebration3D').then((m) => ({ default: m.TrophyCelebration3D }))
+);
 
 function formatCountdown(deadlineMs: number, nowMs: number): string {
   const remainingSec = Math.max(0, Math.ceil((deadlineMs - nowMs) / 1000));
@@ -176,22 +180,43 @@ export const PlayView: React.FC<PlayViewProps> = ({
     let reconnectTimer: number | null = null;
 
     const connect = () => {
-      const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-      const ws = new WebSocket(`${protocol}//${window.location.host}/ws`);
+      if (typeof WebSocket === 'undefined') {
+        setWsConnected(false);
+        return;
+      }
+      let ws: WebSocket;
+      try {
+        const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+        ws = new WebSocket(`${protocol}//${window.location.host}/ws`);
+      } catch {
+        setWsConnected(false);
+        if (!closedByUser) {
+          reconnectTimer = window.setTimeout(connect, 4000);
+        }
+        return;
+      }
       wsRef.current = ws;
 
       ws.onopen = () => {
         setWsConnected(true);
-        ws.send(
-          JSON.stringify({
-            type: 'subscribe',
-            channelType: 'room',
-            code: activeRoom.code,
-            participantKey,
-          })
-        );
+        try {
+          ws.send(
+            JSON.stringify({
+              type: 'subscribe',
+              channelType: 'room',
+              code: activeRoom.code,
+              participantKey,
+            })
+          );
+        } catch {
+          // ignore transient socket state errors
+        }
         // Sync full state immediately upon connect / reconnect
         void fetchRoomSnapshot(activeRoom.code, participantKey, guestToken);
+      };
+
+      ws.onerror = () => {
+        setWsConnected(false);
       };
 
       ws.onmessage = (evt) => {
@@ -587,8 +612,11 @@ export const PlayView: React.FC<PlayViewProps> = ({
         // fallback to clipboard
       }
     }
-    await navigator.clipboard.writeText(text);
-    onNotify('Invite link and game code copied to clipboard!', 'success');
+    const copied = await safeCopyToClipboard(text);
+    onNotify(
+      copied ? 'Invite link and game code copied to clipboard!' : `Share game code: ${activeRoom.code}`,
+      copied ? 'success' : 'info'
+    );
   };
 
   const shareResultSummary = async () => {
@@ -603,8 +631,11 @@ export const PlayView: React.FC<PlayViewProps> = ({
         return;
       } catch {}
     }
-    await navigator.clipboard.writeText(text);
-    onNotify('Match summary copied to clipboard!', 'success');
+    const copied = await safeCopyToClipboard(text);
+    onNotify(
+      copied ? 'Match summary copied to clipboard!' : text,
+      copied ? 'success' : 'info'
+    );
   };
 
   const leaveRoom = async () => {
@@ -742,7 +773,18 @@ export const PlayView: React.FC<PlayViewProps> = ({
               {cupSubtitle}
             </p>
             <div className="w-full max-w-lg mx-auto">
-              <TrophyCelebration3D rank={viewerRank} theme={theme} />
+              <Suspense
+                fallback={
+                  <div className="h-[300px] sm:h-[360px] flex items-center justify-center">
+                    <MedalIllustrationSvg
+                      tier={viewerRank === 1 ? 'gold' : viewerRank === 2 ? 'silver' : viewerRank === 3 ? 'bronze' : 'special'}
+                      className="w-32 h-32 animate-celebrate"
+                    />
+                  </div>
+                }
+              >
+                <TrophyCelebration3D rank={viewerRank} theme={theme} />
+              </Suspense>
             </div>
           </div>
 
@@ -931,9 +973,12 @@ export const PlayView: React.FC<PlayViewProps> = ({
               </a>
               <button
                 type="button"
-                onClick={() => {
-                  navigator.clipboard.writeText(activeRoom.code);
-                  onNotify(`Copied game code ${activeRoom.code}`, 'success');
+                onClick={async () => {
+                  const copied = await safeCopyToClipboard(activeRoom.code);
+                  onNotify(
+                    copied ? `Copied game code ${activeRoom.code}` : `Game code: ${activeRoom.code}`,
+                    copied ? 'success' : 'info'
+                  );
                 }}
                 className="min-h-[44px] px-4 rounded-2xl bg-black/6 dark:bg-white/10 text-sm font-semibold text-[#14141F] dark:text-white inline-flex items-center gap-2 cursor-pointer"
               >

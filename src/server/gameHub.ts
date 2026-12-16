@@ -18,6 +18,7 @@ interface SocketClientMeta {
   channelType: 'room' | 'cbt';
   code: string;
   participantKey: string | null;
+  isAlive: boolean;
 }
 
 type FinishRoomHandler = (
@@ -51,16 +52,44 @@ class RealTimeHub {
   private roomLocks = new Map<string, Promise<void>>();
   private disconnectGraceTimers = new Map<string, NodeJS.Timeout>();
   private hostExpiryTimers = new Map<string, NodeJS.Timeout>();
+  private heartbeatTimer: NodeJS.Timeout | null = null;
   private onRoomFinished: FinishRoomHandler | null = null;
 
   registerFinishHandler(handler: FinishRoomHandler) {
     this.onRoomFinished = handler;
   }
 
+  private safeSend(ws: WebSocket, payload: string) {
+    if (ws.readyState !== WebSocket.OPEN) return;
+    try {
+      ws.send(payload);
+    } catch {
+      // Ignore send errors on closing mobile sockets
+    }
+  }
+
+  shutdown() {
+    if (this.heartbeatTimer) {
+      clearInterval(this.heartbeatTimer);
+      this.heartbeatTimer = null;
+    }
+    for (const client of this.clients) {
+      try {
+        client.ws.close(1001, 'Server restarting');
+      } catch {
+        // ignore
+      }
+    }
+    this.clients.clear();
+  }
+
   attach(server: HttpServer) {
     this.wss = new WebSocketServer({ noServer: true });
 
     server.on('upgrade', (request, socket, head) => {
+      socket.on('error', () => {
+        // Prevent uncaught socket errors during abrupt mobile disconnects
+      });
       try {
         const url = new URL(request.url ?? '/', `http://${request.headers.host ?? 'localhost'}`);
         if (url.pathname === '/ws' && this.wss) {
@@ -73,16 +102,50 @@ class RealTimeHub {
       }
     });
 
+    // Periodic ping/pong heartbeat keeps Render/Cloudflare proxy connections alive and cleans dead sockets
+    if (this.heartbeatTimer) clearInterval(this.heartbeatTimer);
+    this.heartbeatTimer = setInterval(() => {
+      for (const client of this.clients) {
+        if (!client.isAlive) {
+          this.clients.delete(client);
+          try {
+            client.ws.terminate();
+          } catch {
+            // ignore
+          }
+          continue;
+        }
+        client.isAlive = false;
+        try {
+          client.ws.ping();
+        } catch {
+          // ignore
+        }
+      }
+    }, 30_000);
+    this.heartbeatTimer.unref();
+
     this.wss.on('connection', (ws) => {
       const meta: SocketClientMeta = {
         ws,
         channelType: 'room',
         code: '',
         participantKey: null,
+        isAlive: true,
       };
       this.clients.add(meta);
 
+      ws.on('pong', () => {
+        meta.isAlive = true;
+      });
+
+      ws.on('error', () => {
+        // Prevent unhandled WebSocket errors from crashing the server process
+        this.clients.delete(meta);
+      });
+
       ws.on('message', (raw) => {
+        meta.isAlive = true;
         try {
           const msg = JSON.parse(String(raw)) as {
             type?: string;
@@ -94,14 +157,14 @@ class RealTimeHub {
             meta.channelType = msg.channelType === 'cbt' ? 'cbt' : 'room';
             meta.code = msg.code.trim().toUpperCase();
             meta.participantKey = msg.participantKey ? String(msg.participantKey) : null;
-            ws.send(JSON.stringify({ type: 'subscribed', code: meta.code, channelType: meta.channelType }));
+            this.safeSend(ws, JSON.stringify({ type: 'subscribed', code: meta.code, channelType: meta.channelType }));
 
             if (meta.channelType === 'room' && meta.participantKey) {
               this.cancelDisconnectGrace(meta.code, meta.participantKey);
               void this.handleParticipantConnected(meta.code, meta.participantKey);
             }
           } else if (msg.type === 'ping') {
-            ws.send(JSON.stringify({ type: 'pong', ts: Date.now() }));
+            this.safeSend(ws, JSON.stringify({ type: 'pong', ts: Date.now() }));
           }
         } catch {
           // Ignore malformed client frames
@@ -331,7 +394,8 @@ class RealTimeHub {
       if (client.channelType === 'room' && client.code === upper && client.ws.readyState === WebSocket.OPEN) {
         // Role-specific projection guarantees privateAnswerText is ONLY sent to the active questioner
         const projected = projectStateForParticipant(state, client.participantKey);
-        client.ws.send(
+        this.safeSend(
+          client.ws,
           JSON.stringify({
             type: 'room:state',
             room: roomMeta,
@@ -346,7 +410,7 @@ class RealTimeHub {
     const upper = code.toUpperCase();
     for (const client of this.clients) {
       if (client.channelType === 'cbt' && client.code === upper && client.ws.readyState === WebSocket.OPEN) {
-        client.ws.send(JSON.stringify({ type: eventType, ...payload }));
+        this.safeSend(client.ws, JSON.stringify({ type: eventType, ...payload }));
       }
     }
   }

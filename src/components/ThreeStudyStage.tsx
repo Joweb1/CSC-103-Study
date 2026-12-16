@@ -595,15 +595,19 @@ export const ThreeStudyStage: React.FC<ThreeStudyStageProps> = ({
     }
 
     function afterDraw(cb: () => void) {
-      const gl = renderer.getContext() as WebGL2RenderingContext;
-      const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
-      gl.flush();
+      const gl = renderer.getContext() as Partial<WebGL2RenderingContext> | null;
+      if (!gl || typeof gl.fenceSync !== 'function' || typeof gl.getSyncParameter !== 'function') {
+        frameId = window.setTimeout(cb, 80);
+        return;
+      }
+      const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE!, 0);
+      gl.flush?.();
       const poll = () => {
-        const state = sync && gl.getSyncParameter(sync, gl.SYNC_STATUS);
+        const state = sync && gl.getSyncParameter!(sync, gl.SYNC_STATUS!);
         if (state === gl.UNSIGNALED) {
           frameId = window.setTimeout(poll, 5);
         } else {
-          if (sync) gl.deleteSync(sync);
+          if (sync) gl.deleteSync?.(sync);
           frameId = window.setTimeout(cb, 80);
         }
       };
@@ -701,8 +705,13 @@ export const ThreeStudyStage: React.FC<ThreeStudyStageProps> = ({
       requestRender();
     };
 
-    const resizeObserver = new ResizeObserver(onResize);
-    resizeObserver.observe(container);
+    let resizeObserver: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined') {
+      resizeObserver = new ResizeObserver(onResize);
+      resizeObserver.observe(container);
+    } else {
+      window.addEventListener('resize', onResize);
+    }
 
     const onContextLost = (e: Event) => {
       e.preventDefault();
@@ -715,7 +724,8 @@ export const ThreeStudyStage: React.FC<ThreeStudyStageProps> = ({
     return () => {
       cancelAnimationFrame(frameId);
       clearTimeout(frameId);
-      resizeObserver.disconnect();
+      resizeObserver?.disconnect();
+      window.removeEventListener('resize', onResize);
       controls.dispose();
       renderer.domElement.removeEventListener('webglcontextlost', onContextLost);
       for (const g of disposableGeos) g.dispose();

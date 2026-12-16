@@ -27,21 +27,33 @@ import {
   markTabInActiveGame,
   saveActiveMatch,
 } from './lib/activeMatchStorage';
+import { safeScrollToTop, safeStorageGet, safeStorageSet } from './lib/browserCompat';
 import { useOnlineStatus, usePWAInstall } from './hooks/usePWAInstall';
 import type { ActiveMatchResumeInfo, AuthState, CourseTopic, MainTab, PublicRoomSummary } from './types';
 import { CourseEmblemSvg } from './components/Illustrations';
 import { HomeView } from './components/HomeView';
-import { PlayView } from './components/PlayView';
-import { FlashcardsView } from './components/FlashcardsView';
-import { CbtView } from './components/CbtView';
-import { ProfileView } from './components/ProfileView';
-import { LeaderboardView, type LeaderboardEntry } from './components/LeaderboardView';
+import type { LeaderboardEntry } from './components/LeaderboardView';
 import {
   FlashcardChoiceModal,
   InstallAppModal,
   WelcomeSignInModal,
 } from './components/AppPopups';
 
+const PlayView = React.lazy(() =>
+  import('./components/PlayView').then((m) => ({ default: m.PlayView }))
+);
+const FlashcardsView = React.lazy(() =>
+  import('./components/FlashcardsView').then((m) => ({ default: m.FlashcardsView }))
+);
+const CbtView = React.lazy(() =>
+  import('./components/CbtView').then((m) => ({ default: m.CbtView }))
+);
+const ProfileView = React.lazy(() =>
+  import('./components/ProfileView').then((m) => ({ default: m.ProfileView }))
+);
+const LeaderboardView = React.lazy(() =>
+  import('./components/LeaderboardView').then((m) => ({ default: m.LeaderboardView }))
+);
 const AdminView = React.lazy(() => import('./components/AdminView'));
 
 const WELCOME_SEEN_KEY = 'csc103_welcome_seen';
@@ -73,8 +85,7 @@ export default function App() {
   const pwa = usePWAInstall();
 
   const [theme, setTheme] = useState<'dark' | 'light'>(() => {
-    if (typeof window === 'undefined') return 'dark';
-    const saved = localStorage.getItem('csc103_theme');
+    const saved = safeStorageGet('local', 'csc103_theme');
     return saved === 'light' ? 'light' : 'dark';
   });
 
@@ -99,6 +110,7 @@ export default function App() {
   const [publicRooms, setPublicRooms] = useState<PublicRoomSummary[]>([]);
   const [leaderboard, setLeaderboard] = useState<LeaderboardEntry[]>([]);
   const [offlineCardsCount, setOfflineCardsCount] = useState(0);
+  const [serverIssue, setServerIssue] = useState(false);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const [activeMatch, setActiveMatch] = useState<ActiveMatchResumeInfo | null>(null);
   const [resumeRequest, setResumeRequest] = useState<ActiveMatchResumeInfo | null>(null);
@@ -107,39 +119,23 @@ export default function App() {
   const [flashcardChoiceOpen, setFlashcardChoiceOpen] = useState(false);
   const [welcomeDismissed, setWelcomeDismissed] = useState<boolean>(() => {
     if (typeof window === 'undefined') return true;
-    try {
-      return localStorage.getItem(WELCOME_SEEN_KEY) === '1';
-    } catch {
-      return false;
-    }
+    return safeStorageGet('local', WELCOME_SEEN_KEY) === '1';
   });
   const [installOptOut, setInstallOptOut] = useState<boolean>(() => {
     if (typeof window === 'undefined') return false;
-    try {
-      return localStorage.getItem(INSTALL_OPT_OUT_KEY) === '1';
-    } catch {
-      return false;
-    }
+    return safeStorageGet('local', INSTALL_OPT_OUT_KEY) === '1';
   });
   const [installDismissedSession, setInstallDismissedSession] = useState(false);
 
   const handleCloseWelcome = useCallback(() => {
     setWelcomeDismissed(true);
-    try {
-      localStorage.setItem(WELCOME_SEEN_KEY, '1');
-    } catch {
-      // ignore
-    }
+    safeStorageSet('local', WELCOME_SEEN_KEY, '1');
   }, []);
 
   const handleNeverAskInstall = useCallback(() => {
     setInstallOptOut(true);
     setInstallDismissedSession(true);
-    try {
-      localStorage.setItem(INSTALL_OPT_OUT_KEY, '1');
-    } catch {
-      // ignore
-    }
+    safeStorageSet('local', INSTALL_OPT_OUT_KEY, '1');
   }, []);
 
   const navigateTo = useCallback(
@@ -156,7 +152,7 @@ export default function App() {
       }
       setIsDeckStudyOpen(false);
       setActiveTab(next);
-      window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+      safeScrollToTop();
     },
     [activeTab]
   );
@@ -167,7 +163,7 @@ export default function App() {
     }
     setIsDeckStudyOpen(false);
     setActiveTab(lastPrimaryTab);
-    window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+    safeScrollToTop();
   }, [activeTab, lastPrimaryTab]);
 
   const notify = useCallback((message: string, tone: 'info' | 'error' | 'success' = 'info') => {
@@ -186,24 +182,24 @@ export default function App() {
     } else {
       root.classList.remove('dark');
     }
-    try {
-      localStorage.setItem('csc103_theme', theme);
-    } catch {
-      // ignore
-    }
+    safeStorageSet('local', 'csc103_theme', theme);
   }, [theme]);
 
   // Parse deep-link URLs (?room=CODE or ?cbt=CODE)
   useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    const roomParam = params.get('room');
-    const cbtParam = params.get('cbt');
-    if (roomParam && roomParam.trim().length >= 4) {
-      setInitialRoomCode(roomParam.trim().toUpperCase());
-      setActiveTab('play');
-    } else if (cbtParam && cbtParam.trim().length >= 4) {
-      setInitialCbtCode(cbtParam.trim().toUpperCase());
-      setActiveTab('cbt');
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const roomParam = params.get('room');
+      const cbtParam = params.get('cbt');
+      if (roomParam && roomParam.trim().length >= 4) {
+        setInitialRoomCode(roomParam.trim().toUpperCase());
+        setActiveTab('play');
+      } else if (cbtParam && cbtParam.trim().length >= 4) {
+        setInitialCbtCode(cbtParam.trim().toUpperCase());
+        setActiveTab('cbt');
+      }
+    } catch {
+      // ignore malformed URL query strings on legacy browsers
     }
   }, []);
 
@@ -259,14 +255,21 @@ export default function App() {
         if (res.ok) {
           const data = await res.json();
           setTopics(data.topics ?? []);
+          setServerIssue(false);
           return;
         }
+        setServerIssue(true);
       } catch {
+        setServerIssue(true);
         // fallback to IndexedDB
       }
     }
-    const cached = await getOfflineTopics();
-    if (cached.length > 0) setTopics(cached);
+    try {
+      const cached = await getOfflineTopics();
+      if (cached.length > 0) setTopics(cached);
+    } catch {
+      // ignore storage failure
+    }
   }, [isOnline]);
 
   const loadRoomsAndLeaderboard = useCallback(async () => {
@@ -392,7 +395,7 @@ export default function App() {
     markTabInActiveGame(match.code);
     setResumeRequest(match);
     setActiveTab('play');
-    window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+    safeScrollToTop();
   }, []);
 
   const handleLeaveActiveMatch = useCallback(
@@ -623,6 +626,25 @@ export default function App() {
         </div>
       )}
 
+      {isOnline && serverIssue && (
+        <div className="bg-amber-500/15 border-b border-amber-500/30 px-4 py-2 text-center text-xs font-medium text-amber-700 dark:text-amber-300 flex flex-wrap items-center justify-center gap-2">
+          <span>
+            Having trouble reaching the CSC 103 server — downloaded offline study decks still work.
+          </span>
+          <button
+            type="button"
+            onClick={() => {
+              void loadCourses();
+              void loadRoomsAndLeaderboard();
+              void refreshAuthMe();
+            }}
+            className="px-2.5 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 font-bold inline-flex items-center gap-1 cursor-pointer"
+          >
+            <RefreshCw className="w-3 h-3" /> Retry
+          </button>
+        </div>
+      )}
+
       {pwa.updateAvailable && (
         <div className="bg-[#7C5CFF] text-white px-4 py-2 text-xs font-medium flex items-center justify-center gap-3">
           <span>A newer version of CSC 103 Study is ready.</span>
@@ -660,102 +682,150 @@ export default function App() {
         )}
 
         {activeTab === 'decks' && (
-          <FlashcardsView
-            key="decks-view"
-            viewMode="decks"
-            isOnline={isOnline}
-            authState={authState}
-            topics={topics}
-            initialDeckTopicId={initialDeckTopicId}
-            onClearInitialDeck={() => setInitialDeckTopicId(null)}
-            onDeckOpenChange={setIsDeckStudyOpen}
-            onRefreshCourses={() => {
-              loadCourses();
-              refreshOfflineStats();
-            }}
-            onOfflineChange={refreshOfflineStats}
-            onNotify={notify}
-          />
+          <Suspense
+            fallback={
+              <div className="py-12 text-center text-sm text-zinc-500 dark:text-zinc-400">
+                Loading Study Decks...
+              </div>
+            }
+          >
+            <FlashcardsView
+              key="decks-view"
+              viewMode="decks"
+              isOnline={isOnline}
+              authState={authState}
+              topics={topics}
+              initialDeckTopicId={initialDeckTopicId}
+              onClearInitialDeck={() => setInitialDeckTopicId(null)}
+              onDeckOpenChange={setIsDeckStudyOpen}
+              onRefreshCourses={() => {
+                loadCourses();
+                refreshOfflineStats();
+              }}
+              onOfflineChange={refreshOfflineStats}
+              onNotify={notify}
+            />
+          </Suspense>
         )}
 
         {activeTab === 'saved' && (
-          <FlashcardsView
-            key="saved-view"
-            viewMode="saved"
-            isOnline={isOnline}
-            authState={authState}
-            topics={topics}
-            initialDeckTopicId={null}
-            onClearInitialDeck={() => {}}
-            onDeckOpenChange={setIsDeckStudyOpen}
-            onRefreshCourses={() => {
-              loadCourses();
-              refreshOfflineStats();
-            }}
-            onOfflineChange={refreshOfflineStats}
-            onNotify={notify}
-          />
+          <Suspense
+            fallback={
+              <div className="py-12 text-center text-sm text-zinc-500 dark:text-zinc-400">
+                Loading Saved Practice...
+              </div>
+            }
+          >
+            <FlashcardsView
+              key="saved-view"
+              viewMode="saved"
+              isOnline={isOnline}
+              authState={authState}
+              topics={topics}
+              initialDeckTopicId={null}
+              onClearInitialDeck={() => {}}
+              onDeckOpenChange={setIsDeckStudyOpen}
+              onRefreshCourses={() => {
+                loadCourses();
+                refreshOfflineStats();
+              }}
+              onOfflineChange={refreshOfflineStats}
+              onNotify={notify}
+            />
+          </Suspense>
         )}
 
         {activeTab === 'leaderboard' && (
-          <LeaderboardView
-            isOnline={isOnline}
-            leaderboard={leaderboard}
-            onRefresh={loadRoomsAndLeaderboard}
-            onNavigate={navigateTo}
-          />
+          <Suspense
+            fallback={
+              <div className="py-12 text-center text-sm text-zinc-500 dark:text-zinc-400">
+                Loading Leaderboard...
+              </div>
+            }
+          >
+            <LeaderboardView
+              isOnline={isOnline}
+              leaderboard={leaderboard}
+              onRefresh={loadRoomsAndLeaderboard}
+              onNavigate={navigateTo}
+            />
+          </Suspense>
         )}
 
         {activeTab === 'play' && (
-          <PlayView
-            theme={theme}
-            isOnline={isOnline}
-            authState={authState}
-            topics={topics}
-            publicRooms={publicRooms}
-            initialRoomCode={initialRoomCode}
-            resumeMatch={resumeRequest}
-            onClearResumeMatch={() => setResumeRequest(null)}
-            onActiveMatchChange={() => {
-              void checkActiveMatch(false);
-            }}
-            onRefreshRooms={loadRoomsAndLeaderboard}
-            onSignIn={handleSignIn}
-            onNotify={notify}
-          />
+          <Suspense
+            fallback={
+              <div className="py-12 text-center text-sm text-zinc-500 dark:text-zinc-400">
+                Loading Multiplayer Arena...
+              </div>
+            }
+          >
+            <PlayView
+              theme={theme}
+              isOnline={isOnline}
+              authState={authState}
+              topics={topics}
+              publicRooms={publicRooms}
+              initialRoomCode={initialRoomCode}
+              resumeMatch={resumeRequest}
+              onClearResumeMatch={() => setResumeRequest(null)}
+              onActiveMatchChange={() => {
+                void checkActiveMatch(false);
+              }}
+              onRefreshRooms={loadRoomsAndLeaderboard}
+              onSignIn={handleSignIn}
+              onNotify={notify}
+            />
+          </Suspense>
         )}
 
         {activeTab === 'cbt' && (
-          <CbtView
-            isOnline={isOnline}
-            authState={authState}
-            topics={topics}
-            initialGroupCode={initialCbtCode}
-            onClearInitialGroupCode={() => setInitialCbtCode(null)}
-            onSignIn={handleSignIn}
-            onNotify={notify}
-          />
+          <Suspense
+            fallback={
+              <div className="py-12 text-center text-sm text-zinc-500 dark:text-zinc-400">
+                Loading CBT Exam Engine...
+              </div>
+            }
+          >
+            <CbtView
+              isOnline={isOnline}
+              authState={authState}
+              topics={topics}
+              initialGroupCode={initialCbtCode}
+              onClearInitialGroupCode={() => setInitialCbtCode(null)}
+              onSignIn={handleSignIn}
+              onNotify={notify}
+            />
+          </Suspense>
         )}
 
         {activeTab === 'profile' && (
-          <ProfileView
-            theme={theme}
-            isOnline={isOnline}
-            authState={authState}
-            pwaInstallable={pwa.isInstallable}
-            pwaInstalled={pwa.isInstalled}
-            isIOS={pwa.isIOS}
-            onToggleTheme={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
-            onSignIn={handleSignIn}
-            onSignOut={handleSignOut}
-            onRefreshAuth={async () => {
-              await refreshAuthMe();
-            }}
-            onDownloadOfflineAll={handleDownloadOfflineAll}
-            onInstallPWA={pwa.install}
-            onNavigate={navigateTo}
-            onNotify={notify}
-          />
+          <Suspense
+            fallback={
+              <div className="py-12 text-center text-sm text-zinc-500 dark:text-zinc-400">
+                Loading Profile...
+              </div>
+            }
+          >
+            <ProfileView
+              theme={theme}
+              isOnline={isOnline}
+              authState={authState}
+              pwaInstallable={pwa.isInstallable}
+              pwaInstalled={pwa.isInstalled}
+              isIOS={pwa.isIOS}
+              onToggleTheme={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
+              onSignIn={handleSignIn}
+              onSignOut={handleSignOut}
+              onRefreshAuth={async () => {
+                await refreshAuthMe();
+              }}
+              onDownloadOfflineAll={handleDownloadOfflineAll}
+              onInstallPWA={pwa.install}
+              onNavigate={navigateTo}
+              onNotify={notify}
+            />
+          </Suspense>
         )}
 
         {activeTab === 'admin' && (

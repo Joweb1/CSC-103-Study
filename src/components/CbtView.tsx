@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { apiFetch } from '../lib/firebase';
 import { buildWhatsAppShareUrl, getShareBaseUrl } from '../lib/whatsappShare';
+import { safeCopyToClipboard, safeStorageGet, safeStorageRemove, safeStorageSet } from '../lib/browserCompat';
 import {
   getGuestSession,
   getOfflineCards,
@@ -229,13 +230,27 @@ export const CbtView: React.FC<CbtViewProps> = ({
       return;
     }
 
+    if (typeof WebSocket === 'undefined') return;
     const code = activeGroupSession.code;
-    const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-    const ws = new WebSocket(`${protocol}//${window.location.host}/ws`);
+    let ws: WebSocket;
+    try {
+      const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+      ws = new WebSocket(`${protocol}//${window.location.host}/ws`);
+    } catch {
+      return;
+    }
     wsRef.current = ws;
 
     ws.onopen = () => {
-      ws.send(JSON.stringify({ type: 'subscribe', channelType: 'cbt', code }));
+      try {
+        ws.send(JSON.stringify({ type: 'subscribe', channelType: 'cbt', code }));
+      } catch {
+        // ignore
+      }
+    };
+
+    ws.onerror = () => {
+      // degrade quietly; polling/manual refresh still works
     };
 
     ws.onmessage = (event) => {
@@ -274,11 +289,7 @@ export const CbtView: React.FC<CbtViewProps> = ({
           ? `${DRAFT_STORAGE_PREFIX}ind_${individualSessionId}`
           : null;
     if (!draftKey) return;
-    try {
-      localStorage.setItem(draftKey, JSON.stringify(answers));
-    } catch {
-      // Ignore storage quota errors
-    }
+    safeStorageSet('local', draftKey, JSON.stringify(answers));
   }, [answers, examPhase, activeMode, activeGroupSession, individualSessionId]);
 
   const toggleTopicId = (id: number, isGroup: boolean) => {
@@ -438,11 +449,7 @@ export const CbtView: React.FC<CbtViewProps> = ({
         setIndividualResult(graded);
         setExamPhase('results');
         setConfirmSubmitOpen(false);
-        try {
-          localStorage.removeItem(`${DRAFT_STORAGE_PREFIX}ind_${individualSessionId}`);
-        } catch {
-          // ignore
-        }
+        safeStorageRemove('local', `${DRAFT_STORAGE_PREFIX}ind_${individualSessionId}`);
         await saveOfflineCbtResult({
           id: `cbt_${individualSessionId}`,
           title: examTitle,
@@ -479,11 +486,7 @@ export const CbtView: React.FC<CbtViewProps> = ({
         if (activeGroupSession.resultsReleased) {
           refreshActiveGroupDetails(activeGroupSession.code);
         }
-        try {
-          localStorage.removeItem(`${DRAFT_STORAGE_PREFIX}group_${activeGroupSession.code}`);
-        } catch {
-          // ignore
-        }
+        safeStorageRemove('local', `${DRAFT_STORAGE_PREFIX}group_${activeGroupSession.code}`);
         await saveOfflineCbtResult({
           id: `gcbt_${activeGroupSession.code}_${activeSubmissionId}`,
           title: activeGroupSession.title,
@@ -629,7 +632,7 @@ export const CbtView: React.FC<CbtViewProps> = ({
       // Restore any locally saved draft answers for this group CBT code
       let restoredAnswers: Record<string, number> = {};
       try {
-        const raw = localStorage.getItem(`${DRAFT_STORAGE_PREFIX}group_${code}`);
+        const raw = safeStorageGet('local', `${DRAFT_STORAGE_PREFIX}group_${code}`);
         if (raw) restoredAnswers = JSON.parse(raw);
       } catch {
         // ignore
@@ -677,10 +680,10 @@ export const CbtView: React.FC<CbtViewProps> = ({
 
   const handleCopyInvite = async (code: string) => {
     const shareUrl = `${window.location.origin}/?cbt=${code}`;
-    try {
-      await navigator.clipboard.writeText(shareUrl);
+    const copied = await safeCopyToClipboard(shareUrl);
+    if (copied) {
       onNotify(`Invite link copied for Group CBT ${code}`, 'success');
-    } catch {
+    } else {
       onNotify(`Share code: ${code}`, 'info');
     }
   };

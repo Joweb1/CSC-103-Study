@@ -1,7 +1,8 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { MedalIllustrationSvg } from './Illustrations';
 
 interface TrophyCelebration3DProps {
   /** 1 = Gold, 2 = Silver, 3 = Bronze, 4+ = Royal Amethyst */
@@ -124,10 +125,12 @@ function createStarShape(outerRadius: number, innerRadius: number): THREE.Shape 
 
 export const TrophyCelebration3D: React.FC<TrophyCelebration3DProps> = ({ rank, theme }) => {
   const mountRef = useRef<HTMLDivElement | null>(null);
+  const [webglFailed, setWebglFailed] = useState(false);
 
   useEffect(() => {
     const mount = mountRef.current;
     if (!mount) return;
+    setWebglFailed(false);
 
     const palette = getRankPalette(rank);
     const darkMode = theme === 'dark';
@@ -143,6 +146,7 @@ export const TrophyCelebration3D: React.FC<TrophyCelebration3DProps> = ({ rank, 
         powerPreference: 'high-performance',
       });
     } catch {
+      setWebglFailed(true);
       return;
     }
 
@@ -560,24 +564,42 @@ export const TrophyCelebration3D: React.FC<TrophyCelebration3DProps> = ({ rank, 
     }
     tick(performance.now());
 
-    // Handle responsive resizes cleanly
-    const resizeObserver = new ResizeObserver((entries) => {
+    const onContextLost = (e: Event) => {
+      e.preventDefault();
+      setWebglFailed(true);
+    };
+    renderer.domElement.addEventListener('webglcontextlost', onContextLost);
+
+    // Handle responsive resizes cleanly (with fallback when ResizeObserver is unavailable)
+    const handleResize = (nextW: number, nextH: number) => {
       if (disposed) return;
-      const entry = entries[0];
-      if (!entry) return;
-      const nextW = Math.max(Math.floor(entry.contentRect.width), 200);
-      const nextH = Math.max(Math.floor(entry.contentRect.height), 200);
-      camera.aspect = nextW / nextH;
+      const w = Math.max(Math.floor(nextW), 200);
+      const h = Math.max(Math.floor(nextH), 200);
+      camera.aspect = w / h;
       camera.updateProjectionMatrix();
-      renderer.setSize(nextW, nextH, false);
-    });
-    resizeObserver.observe(mount);
+      renderer.setSize(w, h, false);
+    };
+
+    let resizeObserver: ResizeObserver | null = null;
+    const onWindowResize = () => handleResize(mount.clientWidth, mount.clientHeight);
+    if (typeof ResizeObserver !== 'undefined') {
+      resizeObserver = new ResizeObserver((entries) => {
+        const entry = entries[0];
+        if (!entry) return;
+        handleResize(entry.contentRect.width, entry.contentRect.height);
+      });
+      resizeObserver.observe(mount);
+    } else {
+      window.addEventListener('resize', onWindowResize);
+    }
 
     return () => {
       disposed = true;
       window.cancelAnimationFrame(rafId);
       window.clearTimeout(timerId);
-      resizeObserver.disconnect();
+      resizeObserver?.disconnect();
+      window.removeEventListener('resize', onWindowResize);
+      renderer.domElement.removeEventListener('webglcontextlost', onContextLost);
       controls.removeEventListener('start', onControlStart);
       controls.removeEventListener('end', onControlEnd);
       controls.dispose();
@@ -603,6 +625,22 @@ export const TrophyCelebration3D: React.FC<TrophyCelebration3DProps> = ({ rank, 
       }
     };
   }, [rank, theme]);
+
+  if (webglFailed) {
+    const tier = rank === 1 ? 'gold' : rank === 2 ? 'silver' : rank === 3 ? 'bronze' : 'special';
+    return (
+      <div
+        data-testid="trophy-celebration-fallback"
+        data-rank={rank}
+        className="relative w-full h-[220px] sm:h-[260px] flex flex-col items-center justify-center gap-3"
+      >
+        <MedalIllustrationSvg tier={tier} className="w-32 h-32 animate-celebrate" />
+        <p className="text-xs font-semibold text-zinc-500 dark:text-zinc-400">
+          Rank #{rank} Trophy
+        </p>
+      </div>
+    );
+  }
 
   return (
     <div
