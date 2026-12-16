@@ -111,6 +111,7 @@ export default function App() {
   const [leaderboard, setLeaderboard] = useState<LeaderboardEntry[]>([]);
   const [offlineCardsCount, setOfflineCardsCount] = useState(0);
   const [serverIssue, setServerIssue] = useState(false);
+  const [serverWaking, setServerWaking] = useState(false);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const [activeMatch, setActiveMatch] = useState<ActiveMatchResumeInfo | null>(null);
   const [resumeRequest, setResumeRequest] = useState<ActiveMatchResumeInfo | null>(null);
@@ -250,8 +251,13 @@ export default function App() {
 
   const loadCourses = useCallback(async () => {
     if (isOnline) {
+      const slowTimer = window.setTimeout(() => {
+        setServerWaking(true);
+      }, 3500);
       try {
-        const res = await apiFetch('/api/courses');
+        const res = await apiFetch('/api/courses', { retries: 3 });
+        window.clearTimeout(slowTimer);
+        setServerWaking(false);
         if (res.ok) {
           const data = await res.json();
           setTopics(data.topics ?? []);
@@ -260,6 +266,8 @@ export default function App() {
         }
         setServerIssue(true);
       } catch {
+        window.clearTimeout(slowTimer);
+        setServerWaking(false);
         setServerIssue(true);
         // fallback to IndexedDB
       }
@@ -275,7 +283,10 @@ export default function App() {
   const loadRoomsAndLeaderboard = useCallback(async () => {
     if (!isOnline) return;
     try {
-      const [roomsRes, lbRes] = await Promise.all([apiFetch('/api/rooms'), apiFetch('/api/leaderboard')]);
+      const [roomsRes, lbRes] = await Promise.all([
+        apiFetch('/api/rooms', { skipAuth: true }),
+        apiFetch('/api/leaderboard', { skipAuth: true }),
+      ]);
       if (roomsRes.ok) {
         const rd = await roomsRes.json();
         setPublicRooms(rd.rooms ?? []);
@@ -626,14 +637,22 @@ export default function App() {
         </div>
       )}
 
+      {isOnline && serverWaking && !serverIssue && (
+        <div className="bg-[#7C5CFF]/15 border-b border-[#7C5CFF]/30 px-4 py-2 text-center text-xs font-medium text-[#5B3DF5] dark:text-[#C7B8FF] flex items-center justify-center gap-2">
+          <RefreshCw className="w-3.5 h-3.5 animate-spin shrink-0" />
+          <span>Connecting to CSC 103 server — waking up cloud instance, please wait a few seconds…</span>
+        </div>
+      )}
+
       {isOnline && serverIssue && (
         <div className="bg-amber-500/15 border-b border-amber-500/30 px-4 py-2 text-center text-xs font-medium text-amber-700 dark:text-amber-300 flex flex-wrap items-center justify-center gap-2">
           <span>
-            Having trouble reaching the CSC 103 server — downloaded offline study decks still work.
+            Having trouble reaching the CSC 103 server (server may be waking up or blocked by your mobile network) — downloaded offline study decks still work.
           </span>
           <button
             type="button"
             onClick={() => {
+              setServerIssue(false);
               void loadCourses();
               void loadRoomsAndLeaderboard();
               void refreshAuthMe();

@@ -64,28 +64,31 @@ export const subscribeAuth = (cb: (user: User | null) => void) => {
   }
 };
 
-async function waitForAuthReady(instance: Auth, timeoutMs = 3000): Promise<void> {
-  if (typeof instance.authStateReady !== 'function') return;
+function withTimeout<T>(promise: Promise<T>, timeoutMs: number, fallback: T): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | null = null;
-  try {
-    await Promise.race([
-      instance.authStateReady().catch(() => undefined),
-      new Promise<void>((resolve) => {
-        timer = setTimeout(resolve, timeoutMs);
-      }),
-    ]);
-  } finally {
+  return Promise.race([
+    promise.catch(() => fallback),
+    new Promise<T>((resolve) => {
+      timer = setTimeout(() => resolve(fallback), timeoutMs);
+    }),
+  ]).finally(() => {
     if (timer !== null) clearTimeout(timer);
-  }
+  });
+}
+
+async function waitForAuthReady(instance: Auth, timeoutMs = 2500): Promise<void> {
+  if (typeof instance.authStateReady !== 'function') return;
+  await withTimeout(instance.authStateReady(), timeoutMs, undefined);
 }
 
 export async function getOptionalIdToken(): Promise<string | null> {
   if (!authInstance) return null;
   try {
-    await waitForAuthReady(authInstance, 3000);
+    await waitForAuthReady(authInstance, 2500);
     const user = authInstance.currentUser;
     if (!user) return null;
-    return await user.getIdToken();
+    // Never let a slow/blocked Google token refresh hang public or guest API calls
+    return await withTimeout(user.getIdToken(), 2500, null);
   } catch {
     return null;
   }
@@ -93,11 +96,31 @@ export async function getOptionalIdToken(): Promise<string | null> {
 
 export interface ApiFetchOptions extends RequestInit {
   timeoutMs?: number;
+  /** Skip waiting for Firebase Auth token on purely public read endpoints */
+  skipAuth?: boolean;
+  /** Automatic retries on Render cold-start 502/503/504 or transient network drops (defaults to 2 for GET) */
+  retries?: number;
+}
+
+const RETRYABLE_HTTP_STATUSES = new Set([502, 503, 504]);
+
+function delayMs(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
 export async function apiFetch(input: string, init: ApiFetchOptions = {}): Promise<Response> {
-  const { timeoutMs = 20000, signal: callerSignal, ...rest } = init;
-  const token = await getOptionalIdToken();
+  const {
+    timeoutMs = 25_000,
+    skipAuth = false,
+    retries,
+    signal: callerSignal,
+    ...rest
+  } = init;
+
+  const method = (rest.method || 'GET').toUpperCase();
+  const maxRetries = retries ?? (method === 'GET' || method === 'HEAD' ? 2 : 0);
+
+  const token = skipAuth ? null : await getOptionalIdToken();
   const headers = new Headers(rest.headers);
   if (token) {
     headers.set('Authorization', `Bearer ${token}`);
@@ -106,16 +129,40 @@ export async function apiFetch(input: string, init: ApiFetchOptions = {}): Promi
     headers.set('Content-Type', 'application/json');
   }
 
-  // Use AbortController (supported since Chrome 66 / Safari 12.1) when caller didn't supply a signal
-  if (!callerSignal && typeof AbortController !== 'undefined' && timeoutMs > 0) {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), timeoutMs);
+  let lastError: unknown = null;
+
+  for (let attempt = 0; attempt <= maxRetries; attempt++) {
+    if (callerSignal?.aborted) {
+      throw new DOMException('Request aborted', 'AbortError');
+    }
+
+    let controller: AbortController | null = null;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const effectiveSignal =
+      !callerSignal && typeof AbortController !== 'undefined' && timeoutMs > 0
+        ? ((controller = new AbortController()),
+          (timer = setTimeout(() => controller?.abort(), timeoutMs)),
+          controller.signal)
+        : callerSignal;
+
     try {
-      return await fetch(input, { ...rest, headers, signal: controller.signal });
-    } finally {
-      clearTimeout(timer);
+      const response = await fetch(input, { ...rest, headers, signal: effectiveSignal });
+      if (timer !== null) clearTimeout(timer);
+
+      if (attempt < maxRetries && RETRYABLE_HTTP_STATUSES.has(response.status)) {
+        await delayMs(1500 * (attempt + 1));
+        continue;
+      }
+      return response;
+    } catch (err) {
+      if (timer !== null) clearTimeout(timer);
+      lastError = err;
+      if (callerSignal?.aborted || attempt >= maxRetries) {
+        throw err;
+      }
+      await delayMs(1500 * (attempt + 1));
     }
   }
 
-  return fetch(input, { ...rest, headers, signal: callerSignal });
+  throw lastError instanceof Error ? lastError : new Error('Network request failed');
 }

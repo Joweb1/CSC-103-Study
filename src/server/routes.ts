@@ -47,6 +47,7 @@ import {
 import { gradeCbtSubmission, rankGroupCbtSubmissions } from '../engine/cbtRules.ts';
 import { computeSimilarityHash } from '../engine/similarity.ts';
 import { ensureSeeded } from './seed.ts';
+import { ensureDatabaseReady, isDatabaseReady, pingDatabase } from './dbReady.ts';
 import { generateAndStoreQuestionBatch, selectMixedQuestions } from './questionBankService.ts';
 import {
   getAiProviderConfig,
@@ -87,20 +88,42 @@ function generateRoomCode(): string {
   return out;
 }
 
-// Lightweight in-memory rate limiter for AI & mutating routes
+// Lightweight in-memory rate limiter for AI & mutating routes.
+// Keys by authenticated user/guest token when available so students sharing a campus Wi-Fi
+// or mobile carrier CGNAT IP never block each other.
 const rateBuckets = new Map<string, { count: number; resetAt: number }>();
 function rateLimit(maxPerMinute: number) {
   return (req: express.Request, res: express.Response, next: express.NextFunction) => {
-    const ip = req.ip || 'unknown';
-    const key = `${req.path}:${ip}`;
+    const authHeader = req.headers.authorization;
+    const guestToken = req.headers['x-guest-token'];
+    let identityKey: string;
+    let effectiveLimit = maxPerMinute;
+
+    if (typeof authHeader === 'string' && authHeader.length > 16) {
+      identityKey = `auth:${hashValue(authHeader).slice(0, 16)}`;
+    } else if (typeof guestToken === 'string' && guestToken.trim().length > 0) {
+      identityKey = `guest:${hashValue(guestToken).slice(0, 16)}`;
+    } else {
+      identityKey = `ip:${req.ip || 'unknown'}`;
+      // Generous shared-IP allowance for campus Wi-Fi / mobile carrier CGNAT
+      effectiveLimit = Math.max(maxPerMinute * 6, 60);
+    }
+
+    const key = `${req.path}:${identityKey}`;
     const now = Date.now();
+    if (rateBuckets.size > 1000) {
+      for (const [k, b] of rateBuckets) {
+        if (now > b.resetAt) rateBuckets.delete(k);
+      }
+    }
+
     const bucket = rateBuckets.get(key);
     if (!bucket || now > bucket.resetAt) {
       rateBuckets.set(key, { count: 1, resetAt: now + 60_000 });
       next();
       return;
     }
-    if (bucket.count >= maxPerMinute) {
+    if (bucket.count >= effectiveLimit) {
       res.status(429).json({ error: 'Too many requests. Please wait a moment and try again.' });
       return;
     }
@@ -225,14 +248,28 @@ export function createApiRouter(): Router {
   const router = express.Router();
   realTimeHub.registerFinishHandler(persistFinishedRoomStats);
 
-  // Ensure seeded lazily on first API call
+  // Public diagnostic health check (verifies backend + PostgreSQL connectivity without leaking secrets)
+  router.get('/health', async (_req, res) => {
+    const dbPing = await pingDatabase();
+    res.status(dbPing.ok ? 200 : 503).json({
+      ok: dbPing.ok,
+      dbConnected: dbPing.ok,
+      dbReady: isDatabaseReady(),
+      dbLatencyMs: dbPing.latencyMs,
+      uptimeSeconds: Math.round(process.uptime()),
+      ...(dbPing.ok ? {} : { error: 'Database connection is waking up or unavailable.' }),
+    });
+  });
+
+  // Ensure schema & curriculum are ready (serialized with server startup, retries transient DB wakeups)
   router.use(async (_req, res, next) => {
     try {
-      await ensureSeeded();
+      await ensureDatabaseReady();
       next();
     } catch (error) {
       console.error('Database initialization error:', error);
-      res.status(500).json({ error: 'Database is currently unavailable. Please try again shortly.' });
+      res.setHeader('Retry-After', '3');
+      res.status(503).json({ error: 'Database is waking up or temporarily unavailable. Retrying shortly.' });
     }
   });
 
